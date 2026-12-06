@@ -20,6 +20,12 @@
   "@dimforge/rapier3d-compat":"https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
 }}
 </script>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/tsl/display/BloomNode.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs">
 <style>
 :root{--pink:#FF3F7D;--deep:#D91C67;--soft:#FFD6E4;--soft2:#FFB3CD;--ink:#333333;--line:#f1dfe6;--bg:#fff8fa}
 *{box-sizing:border-box}
@@ -115,6 +121,12 @@ table.pay{width:100%;border-collapse:collapse}table.pay td{padding:9px 0;border-
 .hud-top{position:absolute;left:14px;top:12px;display:flex;align-items:center;gap:10px;background:rgba(18,16,20,.6);border-radius:14px;padding:8px 12px}
 .hud-top .logo{font-size:22px}
 .badge{font-size:11px;font-weight:700;padding:3px 8px;border-radius:99px;background:rgba(255,255,255,.14)}
+.kbtn{border:0;color:#fff;white-space:nowrap}.kbtn kbd{background:#fff;color:#222;border-radius:5px;padding:0 5px;font-weight:800;font-family:inherit;margin-right:4px}.kbtn.on{background:var(--pink)}
+#leftStack{position:absolute;left:14px;top:58px;display:flex;flex-direction:column;gap:8px;align-items:flex-start;pointer-events:none}#leftStack>*{pointer-events:auto}
+#dbgInfo{background:rgba(18,16,20,.78);border-radius:10px;padding:7px 10px;font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums}
+#dbgInfo i{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 3px 0 7px}
+#adBox{display:flex;align-items:center;gap:8px;padding:8px 10px}
+#adBox .adTag{background:#ffd400;color:#111;font-weight:800;border-radius:6px;padding:3px 8px;font-size:13px}#adBox .hb{padding:7px 11px}
 #scrPanel{position:absolute;right:14px;top:12px;width:232px;display:flex;flex-direction:column;gap:7px}
 #scrPanel small{color:#bbb;line-height:1.4}
 .hb{border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.1);color:#fff;border-radius:10px;padding:9px 12px;font-weight:600}
@@ -152,7 +164,9 @@ table.pay{width:100%;border-collapse:collapse}table.pay td{padding:9px 0;border-
 </div>
 <canvas id="gl" hidden></canvas>
 <div id="hud" hidden>
-  <div class="hud-top"><span class="logo">SJ✦</span><span id="hudTitle"></span><span class="badge" id="backend"></span></div>
+  <div class="hud-top"><span class="logo">SJ✦</span><span id="hudTitle"></span><span class="badge" id="backend"></span><button class="badge kbtn" id="dbgBtn" data-act="debug"><kbd>C</kbd>충돌 박스 보기</button></div>
+  <div id="leftStack"><div id="dbgInfo" hidden></div>
+    <div id="adBox" class="panel" hidden><span class="adTag">광고</span><span id="adLeft"></span><button class="hb" id="adSound" data-act="ad-sound">소리 켜기</button><button class="hb pk" data-act="ad-skip">건너뛰기</button></div></div>
   <div id="scrPanel" class="panel">
     <b>스크린에 직접 틀기</b>
     <button class="hb" data-act="pick-file">이미지·영상 올리기</button>
@@ -349,6 +363,9 @@ document.addEventListener('click',async ev=>{
   else if(a==='stand')E.stand();
   else if(a==='auto')E.toggleAuto();
   else if(a==='exit')leave3D();
+  else if(a==='debug')E.toggleDebug&&E.toggleDebug();
+  else if(a==='ad-skip')E.skipAd&&E.skipAd();
+  else if(a==='ad-sound')E.adSound&&E.adSound();
 });
 function togglePick(id){
   if(S.picked.includes(id))S.picked=S.picked.filter(i=>i!==id);
@@ -417,9 +434,10 @@ addEventListener('drop',e=>{e.preventDefault();dragN=0;$('#drop').hidden=true;gi
 const E={};let enginePromise=null;
 function init3D(){return enginePromise||(enginePromise=buildEngine().catch(e=>{enginePromise=null;throw e;}));}
 async function buildEngine(){
+  E.t={start:performance.now()};
   const [THREE,TSL,RM]=await Promise.all([import('three'),import('three/tsl'),import('@dimforge/rapier3d-compat')]);
   let bloomFn=null;try{bloomFn=(await import('three/addons/tsl/display/BloomNode.js')).bloom;}catch(e){console.warn('bloom을 불러오지 못해 기본 화면으로 그려요',e);}
-  const RAPIER=RM.default||RM;await RAPIER.init();
+  const RAPIER=RM.default||RM;await RAPIER.init();E.t.imported=performance.now();
 
   /* ----- 렌더러: WebGPU 먼저, 실패하면 WebGL ----- */
   const forceWebGL=/[?&]webgl\b/i.test(location.search);
@@ -431,6 +449,7 @@ async function buildEngine(){
   E.backend=isGPU?'WebGPU':'WebGL';$('#backend').textContent=E.backend+(forceWebGL?' (강제)':'');
   renderer.toneMapping=THREE.NeutralToneMapping;renderer.toneMappingExposure=1.05;
   const scene=new THREE.Scene();scene.background=new THREE.Color(0x020203);
+  const vis=new THREE.Group(),dbg=new THREE.Group();dbg.visible=false;scene.add(vis,dbg);   // vis=보이는 상영관, dbg=충돌 박스
   const camera=new THREE.PerspectiveCamera(68,1,0.06,140);camera.rotation.order='YXZ';
   const cmpCams=[0,1].map(()=>{const c=new THREE.PerspectiveCamera(68,1,0.06,140);c.rotation.order='YXZ';return c;});
 
@@ -465,24 +484,26 @@ async function buildEngine(){
       if(f.includes('b'))this.quad([x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]);
       if(f.includes('l'))this.quad([x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0]);
       if(f.includes('r'))this.quad([x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1]);}
-    mesh(mat){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(this.p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(this.n,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(this.u,2));g.setIndex(this.i);const m=new THREE.Mesh(g,mat);scene.add(m);return m;}}
+    mesh(mat){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(this.p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(this.n,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(this.u,2));g.setIndex(this.i);const m=new THREE.Mesh(g,mat);vis.add(m);return m;}}
   const qC=new Quads(),qW=new Quads(),qF=new Quads();
 
   /* ----- 물리 세계 ----- */
   const world=new RAPIER.World({x:0,y:-9.81,z:0});
-  const solid=(x0,x1,y0,y1,z0,z1)=>world.createCollider(RAPIER.ColliderDesc.cuboid((x1-x0)/2,(y1-y0)/2,(z1-z0)/2).setTranslation((x0+x1)/2,(y0+y1)/2,(z0+z1)/2));
+  const SOL=[];   // 충돌 박스 목록(디버그 표시용). kind: f 바닥, t 계단식 단, s 통로 계단, w 벽, c 좌석 줄
+  const solid=(x0,x1,y0,y1,z0,z1,kind='w')=>{SOL.push([x0,x1,y0,y1,z0,z1,kind]);return world.createCollider(RAPIER.ColliderDesc.cuboid((x1-x0)/2,(y1-y0)/2,(z1-z0)/2).setTranslation((x0+x1)/2,(y0+y1)/2,(z0+z1)/2));};
   const W=HALF_W,FX0=-22.5,FZ0=2,FZ1=8.5,FH=3.4,DZ0=4,DZ1=6.5,DH=2.6,WT=0.4;
 
   // 바닥과 계단식 단
-  qC.box(-W,W,-.3,0,0,rowZ(1),'t');solid(-24,W+1,-1,0,-1,DEPTH+1);
+  // 단은 4줄씩 묶어 따로 만든다 → 화면 밖 묶음은 통째로 그리지 않는다
+  const qT=[0,1,2,3].map(()=>new Quads()),ledsB=[[],[],[],[]];
+  qC.box(-W,W,-.3,0,0,rowZ(1),'t');solid(-24,W+1,-1,0,-1,DEPTH+1,'f');
   qC.box(FX0,-W,-.3,0,FZ0,FZ1,'t');
-  const leds=[];
-  for(let i=1;i<16;i++){const z0=rowZ(i),z1=i===15?DEPTH:rowZ(i+1);
-    qC.box(-W,W,H[i-1],H[i],z0,z1,'tf');solid(-W,W,0,H[i],z0,DEPTH);
+  for(let i=1;i<16;i++){const z0=rowZ(i),z1=i===15?DEPTH:rowZ(i+1),qt=qT[i>>2];
+    qt.box(-W,W,H[i-1],H[i],z0,z1,'tf');solid(-W,W,0,H[i],z0,DEPTH,'t');
     const n=NSTEP[i],e=edgeX(i-1)+.02;
     for(const[xa,xb]of[[-AISLE_HALF,AISLE_HALF],[e,W],[-W,-e]]){
-      for(let k=n-1;k>=1;k--){const top=H[i]-k*RISE[i]/n,zs=z0-k*TREAD;qC.box(xa,xb,H[i-1],top,zs,z0,'tflr');solid(xa,xb,H[i-1],top,zs,z0);}
-      for(let k=0;k<n;k++)leds.push([xa+.12,xb-.12,H[i]-k*RISE[i]/n,z0-k*TREAD]);}}
+      for(let k=n-1;k>=1;k--){const top=H[i]-k*RISE[i]/n,zs=z0-k*TREAD;qt.box(xa,xb,H[i-1],top,zs,z0,'tflr');solid(xa,xb,H[i-1],top,zs,z0,'s');}
+      for(let k=0;k<n;k++){const y=H[i]-k*RISE[i]/n,z=z0-k*TREAD;ledsB[i>>2].push([xa+.12,xb-.12,y,z]);}}}
   // 벽·천장 (왼쪽 벽에는 입구 문)
   qW.box(-W-WT,-W,0,CEIL,0,DZ0,'rbl');qW.box(-W-WT,-W,0,CEIL,DZ1,DEPTH,'rfl');qW.box(-W-WT,-W,DH,CEIL,DZ0,DZ1,'rlB');
   solid(-W-WT,-W,0,CEIL,-1,DZ0);solid(-W-WT,-W,0,CEIL,DZ1,DEPTH+1);solid(-W-WT,-W,DH,CEIL,DZ0,DZ1);
@@ -495,50 +516,64 @@ async function buildEngine(){
   qF.box(FX0,-W-WT,0,FH,FZ0-WT,FZ0,'b');solid(FX0,-W,0,FH,FZ0-WT,FZ0);
   qF.box(FX0,-W-WT,0,FH,FZ1,FZ1+WT,'f');solid(FX0,-W,0,FH,FZ1,FZ1+WT);
   qF.box(FX0,-W-WT,FH,FH+WT,FZ0,FZ1,'B');
-  qC.mesh(mCarpet);qW.mesh(mWall);qF.mesh(mFoyer);
+  qC.mesh(mCarpet);qW.mesh(mWall);qF.mesh(mFoyer);qT.forEach(q=>q.mesh(mCarpet));
 
-  /* ----- 좌석 624석 (인스턴스) ----- */
+  /* ----- 좌석 624석: 한 좌석 = 천(방석+등받이) 1개 + 플라스틱(받침+팔걸이) 1개, 8묶음(앞뒤 4 × 좌우 2)으로 나눠 묶음째 화면 밖이면 안 그린다 ----- */
   const N=SEATS.length,dm=new THREE.Object3D();
-  const inst=(geo,mat,count)=>{const m=new THREE.InstancedMesh(geo,mat,count);m.frustumCulled=false;scene.add(m);return m;};
+  const inst=(geo,mat,count)=>{const m=new THREE.InstancedMesh(geo,mat,count);m.frustumCulled=false;vis.add(m);return m;};
   const put=(m,i,x,y,z,rx=0,sx=1,sy=1,sz=1)=>{dm.position.set(x,y,z);dm.rotation.set(rx,0,0);dm.scale.set(sx,sy,sz);dm.updateMatrix();m.setMatrixAt(i,dm.matrix);};
-  const iCush=inst(new THREE.BoxGeometry(.52,.15,.48),mFabric,N),iBase=inst(new THREE.BoxGeometry(.44,.34,.36),mPlastic,N),
-        iBack=inst(new THREE.BoxGeometry(.54,.62,.11),mFabric,N),iArm=inst(new THREE.BoxGeometry(.065,.62,.42),mPlastic,N+32),iPlate=inst(new THREE.BoxGeometry(.06,.022,.012),mPlate,N);
-  let armK=0;
-  SEATS.forEach((s,i)=>{put(iCush,i,s.x,s.y+.43,s.z-.07);put(iBase,i,s.x,s.y+.18,s.z-.02);put(iBack,i,s.x,s.y+.73,s.z+.235,.14);
-    put(iPlate,i,s.x,s.y+.97,s.z+.335,.14);put(iArm,armK++,s.x-SEAT_W/2,s.y+.31,s.z-.02);
-    const last=s.j===COUNTS[s.r]/2-1||s.j===COUNTS[s.r]-1;if(last)put(iArm,armK++,s.x+SEAT_W/2,s.y+.31,s.z-.02);});
-  for(let r=0;r<16;r++){const e=edgeX(r),z0=rowZ(r)+WALK,z1=rowZ(r)+PITCH;solid(AISLE_HALF,e,H[r],H[r]+1.1,z0,z1);solid(-e,-AISLE_HALF,H[r],H[r]+1.1,z0,z1);}
-  // 열 이름 번호판(통로 쪽 끝자리마다, 은은한 핑크)
-  const plateGeo=new THREE.PlaneGeometry(.16,.16);
-  ROWS.forEach((L,r)=>{const t=new THREE.CanvasTexture(cv(64,64,(x)=>{x.fillStyle='#1a0810';x.fillRect(0,0,64,64);x.fillStyle=PINK;x.font='800 46px Arial,sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(L,32,35);}));t.colorSpace=THREE.SRGBColorSpace;
-    const mat=new THREE.MeshBasicMaterial({map:t,color:hdr('#ffffff',1.25)});
-    for(const x of[-edgeX(r),-AISLE_HALF,AISLE_HALF,edgeX(r)]){const m=new THREE.Mesh(plateGeo,mat);m.position.set(x,H[r]+.5,rowZ(r)+.715);m.rotation.y=Math.PI;scene.add(m);}});
-  // 계단 LED
-  const iLed=inst(new THREE.BoxGeometry(1,1,1),mLED,leds.length);leds.forEach((l,i)=>put(iLed,i,(l[0]+l[1])/2,l[2]-.018,l[3]-.008,0,l[1]-l[0],.022,.022));
-  // 관객
-  const iBody=inst(new THREE.CapsuleGeometry(.19,.32,4,10),new THREE.MeshStandardMaterial({roughness:.9}),N),iHead=inst(new THREE.SphereGeometry(.12,14,10),new THREE.MeshStandardMaterial({roughness:.75}),N);
+  const V1=new THREE.Vector3(1,1,1),xf=(x,y,z,rx=0,ry=0)=>new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,0)),V1);
+  // 여러 도형을 한 덩어리로 합친다. drop=[면 번호]는 상자에서 절대 안 보이는 면(0:+x 1:-x 2:+y 3:-y 4:+z 5:-z)을 뺀다
+  function merge(items,slim){const Pp=[],Nn=[],Uu=[],Ii=[],Cc=[],v=new THREE.Vector3(),nm=new THREE.Matrix3();
+    for(const[g,m,drop,col]of items){const p=g.attributes.position,n=g.attributes.normal,u=g.attributes.uv,ix=g.index.array,map=new Int32Array(p.count).fill(-1);nm.getNormalMatrix(m);
+      const seen=slim?new Map():null;   // 위치만 쓰는 조각은 같은 모서리 점을 한 번만 저장한다
+      for(let i=0;i<p.count;i++){if(drop&&drop.includes(i>>2))continue;v.fromBufferAttribute(p,i);if(seen){const key=v.x+','+v.y+','+v.z;if(seen.has(key)){map[i]=seen.get(key);continue;}seen.set(key,Pp.length/3);}map[i]=Pp.length/3;v.applyMatrix4(m);Pp.push(v.x,v.y,v.z);v.fromBufferAttribute(n,i).applyMatrix3(nm).normalize();Nn.push(v.x,v.y,v.z);Uu.push(u.getX(i),u.getY(i));if(col)Cc.push(col.r,col.g,col.b);}
+      for(let i=0;i<ix.length;i+=3)if(map[ix[i]]>=0)Ii.push(map[ix[i]],map[ix[i+1]],map[ix[i+2]]);}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(Pp,3));if(!slim){g.setAttribute('normal',new THREE.Float32BufferAttribute(Nn,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(Uu,2));}if(Cc.length)g.setAttribute('color',new THREE.Float32BufferAttribute(Cc,3));g.setIndex(Ii);return g;}
+  const bx=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
+  const gFabric=merge([[bx(.52,.15,.48),xf(0,.43,-.07)],[bx(.54,.62,.11),xf(0,.73,.235,.14)]]);                         // 방석 + 등받이
+  const gPlastic=merge([[bx(.44,.34,.36),xf(0,.18,-.02),[2,3]],[bx(.065,.62,.42),xf(-SEAT_W/2,.31,-.02),[3]]]);          // 받침(윗·아랫면 뺌) + 왼쪽 팔걸이(아랫면 뺌)
+  const gArmEnd=merge([[bx(.065,.62,.42),xf(SEAT_W/2,.31,-.02),[3]]]);                                                 // 줄 끝 오른쪽 팔걸이
+  const CHN=8,chunkOf=s=>(s.r>>2)*2+(s.x>0?1:0),CH=Array.from({length:CHN},()=>[]),BYROW=ROWS.map(()=>[]);SEATS.forEach(s=>{CH[chunkOf(s)].push(s);BYROW[s.r].push(s);});
+  const instAt=(geo,mat,list)=>{const m=new THREE.InstancedMesh(geo,mat,list.length);list.forEach((s,i)=>put(m,i,s.x,s.y,s.z));m.computeBoundingSphere();vis.add(m);return m;};
+  CH.forEach(list=>{instAt(gFabric,mFabric,list);instAt(gPlastic,mPlastic,list);});
+  instAt(gArmEnd,mPlastic,SEATS.filter(s=>s.j===COUNTS[s.r]/2-1||s.j===COUNTS[s.r]-1));
+  // 빛나는 조각(계단 LED + 좌석 번호판)은 4줄씩 한 덩어리. 안 보이는 면은 만들지 않는다(LED 뒷면, 번호판은 뒤에서 보이는 한 면만)
+  {const gp=bx(.06,.022,.012),gl=bx(1,.022,.022),cL=hdr(PINK,1.9),cP=hdr(PINK,.42),mEmis=new THREE.MeshBasicMaterial({vertexColors:true});
+   for(let b=0;b<4;b++){const it=SEATS.filter(s=>s.r>>2===b).map(s=>[gp,xf(s.x,s.y+.97,s.z+.335,.14),[0,1,2,3,5],cP]);
+     for(const[x0,x1,y,z]of ledsB[b])it.push([gl,xf((x0+x1)/2,y-.018,z-.008).scale(new THREE.Vector3(x1-x0,1,1)),[0,1,4],cL]);vis.add(new THREE.Mesh(merge(it,true),mEmis));}}   // 빛나는 조각은 조명·그림이 필요 없어 위치와 색만 담는다
+  for(let r=0;r<16;r++){const e=edgeX(r),z0=rowZ(r)+WALK,z1=rowZ(r)+PITCH;solid(AISLE_HALF,e,H[r],H[r]+1.1,z0,z1,'c');solid(-e,-AISLE_HALF,H[r],H[r]+1.1,z0,z1,'c');}
+  // 열 이름 번호판(통로 쪽 끝자리마다, 은은한 핑크): 글자 16개를 그림 한 장에 모으고 64장을 한 덩어리로
+  {const at=new THREE.CanvasTexture(cv(256,256,x=>{x.fillStyle='#1a0810';x.fillRect(0,0,256,256);x.fillStyle=PINK;x.font='800 46px Arial,sans-serif';x.textAlign='center';x.textBaseline='middle';ROWS.forEach((L,r)=>x.fillText(L,(r%4)*64+32,(r>>2)*64+35));}));at.colorSpace=THREE.SRGBColorSpace;
+   const pp=[],nn=[],uu=[],ix=[];ROWS.forEach((L,r)=>{const u0=(r%4)/4,v0=1-((r>>2)+1)/4,y=H[r]+.5,z=rowZ(r)+.715;for(const x of[-edgeX(r),-AISLE_HALF,AISLE_HALF,edgeX(r)]){const k=pp.length/3;
+     for(const[lx,ly]of[[-1,-1],[1,-1],[1,1],[-1,1]]){pp.push(x-lx*.08,y+ly*.08,z);nn.push(0,0,-1);uu.push(u0+(lx>0?.25:0),v0+(ly>0?.25:0));}ix.push(k,k+1,k+2,k,k+2,k+3);}});
+   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pp,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(nn,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uu,2));g.setIndex(ix);
+   vis.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({map:at,color:hdr('#ffffff',1.25)})));}
+  // 관객: 면 수를 줄인 몸통·머리. 좌석과 같은 8묶음으로 나눠 화면 밖 묶음은 안 그린다(색은 사람마다 따로)
+  const gBody=new THREE.CapsuleGeometry(.19,.32,3,8),gHead=new THREE.SphereGeometry(.12,12,8),mBody=new THREE.MeshStandardMaterial({roughness:.9}),mHead=new THREE.MeshStandardMaterial({roughness:.75});
+  const crowd=CH.map(list=>{const n=list.length,mb=new THREE.InstancedMesh(gBody,mBody,n),mh=new THREE.InstancedMesh(gHead,mHead,n);mb.count=mh.count=0;mb.visible=mh.visible=false;vis.add(mb,mh);return{b:mb,h:mh,n};});
   {const cr=rng('people'),bc=[0x15171c,0x1c1a21,0x141b24,0x241c1c,0x1a2420,0x2a2e36,0x33291f,0x3a3d44],hc=[0x0d0b09,0x17110e,0x080808,0x20170f,0x100d0b,0x2e2924],col=new THREE.Color();
-   for(let i=0;i<N;i++){iBody.setColorAt(i,col.setHex(bc[Math.floor(cr()*bc.length)]));iHead.setColorAt(i,col.setHex(hc[Math.floor(cr()*hc.length)]));}}
-  function setOccupancy(set){let k=0;for(const id of set){const s=SEATS[id];put(iBody,k,s.x,s.y+.72,s.z+.02,0,1.18,1,1);put(iHead,k,s.x,s.y+1.21,s.z-.03);k++;}
-    iBody.count=iHead.count=k;iBody.instanceMatrix.needsUpdate=iHead.instanceMatrix.needsUpdate=true;E.occ=set;}
+   crowd.forEach(m=>{for(let i=0;i<m.n;i++){m.b.setColorAt(i,col.setHex(bc[Math.floor(cr()*bc.length)]));m.h.setColorAt(i,col.setHex(hc[Math.floor(cr()*hc.length)]));}});}
+  function setOccupancy(set){const k=new Array(CHN).fill(0);for(const id of set){const s=SEATS[id],c=chunkOf(s),m=crowd[c],i=k[c]++;put(m.b,i,s.x,s.y+.72,s.z+.02,0,1.18,1,1);put(m.h,i,s.x,s.y+1.21,s.z-.03);}
+    crowd.forEach((m,c)=>{m.b.count=m.h.count=k[c];m.b.visible=m.h.visible=k[c]>0;m.b.instanceMatrix.needsUpdate=m.h.instanceMatrix.needsUpdate=true;if(k[c]){m.b.computeBoundingSphere();m.h.computeBoundingSphere();}});E.occ=set;}
 
   /* ----- 스크린, 로고, 간판 ----- */
   const screenMat=new THREE.MeshBasicMaterial({color:0xffffff});
-  const matte=new THREE.Mesh(new THREE.PlaneGeometry(SCREEN_W,SCREEN_H),new THREE.MeshBasicMaterial({color:0x030303}));matte.position.set(0,SCREEN_CY,.03);scene.add(matte);
-  const screen=new THREE.Mesh(new THREE.PlaneGeometry(1,1),screenMat);screen.position.set(0,SCREEN_CY,.06);scene.add(screen);
+  const matte=new THREE.Mesh(new THREE.PlaneGeometry(SCREEN_W,SCREEN_H),new THREE.MeshBasicMaterial({color:0x030303}));matte.position.set(0,SCREEN_CY,.03);vis.add(matte);
+  const screen=new THREE.Mesh(new THREE.PlaneGeometry(1,1),screenMat);screen.position.set(0,SCREEN_CY,.06);vis.add(screen);
   const FONT='"Apple SD Gothic Neo","Malgun Gothic","Segoe UI Symbol","Apple Symbols","Noto Sans KR",Arial,sans-serif';
   function textPlane(text,w,h,px,opt={}){const c=cv(opt.cw||1024,Math.round((opt.cw||1024)*h/w),(x,cw,ch)=>{if(opt.bg){x.fillStyle=opt.bg;x.fillRect(0,0,cw,ch);}x.font=`800 ${px}px ${FONT}`;x.textAlign='center';x.textBaseline='middle';x.shadowColor=PINK;x.shadowBlur=opt.glow||0;x.fillStyle=opt.color||PINK;x.fillText(text,cw/2,ch/2+px*.04);});
-    const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const mat=new THREE.MeshBasicMaterial({map:t,transparent:!opt.bg});const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),mat);scene.add(m);return m;}
+    const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const mat=new THREE.MeshBasicMaterial({map:t,transparent:!opt.bg});const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),mat);vis.add(m);return m;}
   const topLogo=textPlane('SJ✦',5.2,1.5,230,{glow:18});topLogo.position.set(0,SCREEN_Y0+SCREEN_H+1.05,.05);            // 스크린 위 벽
   const sign=textPlane('SJ✦  IMAX관',2.3,.6,170,{bg:'#150a10',glow:26});sign.position.set(-W-WT-.012,3.0,(DZ0+DZ1)/2);sign.rotation.y=-Math.PI/2; // 입구 간판
   sign.material.color=hdr('#ffffff',1.5);
   const foyerLogo=textPlane('SJ✦ 시네마',3.4,.9,190,{bg:'#FFD6E4',color:DEEP});foyerLogo.position.set(FX0+.012,1.9,(FZ0+FZ1)/2);foyerLogo.rotation.y=Math.PI/2;
   // 영사실 창과 빛줄기
   const PROJ=new THREE.Vector3(0,16,DEPTH-.15);
-  const booth=new THREE.Mesh(new THREE.PlaneGeometry(.7,.4),new THREE.MeshBasicMaterial({color:hdr('#cfe0ff',2.2)}));booth.position.set(0,16,DEPTH-.02);booth.rotation.y=Math.PI;scene.add(booth);
+  const booth=new THREE.Mesh(new THREE.PlaneGeometry(.7,.4),new THREE.MeshBasicMaterial({color:hdr('#cfe0ff',2.2)}));booth.position.set(0,16,DEPTH-.02);booth.rotation.y=Math.PI;vis.add(booth);
   const beamGeo=new THREE.BufferGeometry();beamGeo.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(15),3));beamGeo.setIndex([0,1,2,0,2,3,0,3,4,0,4,1]);
   const beamMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
-  const beam=new THREE.Mesh(beamGeo,beamMat);beam.frustumCulled=false;scene.add(beam);
+  const beam=new THREE.Mesh(beamGeo,beamMat);beam.frustumCulled=false;vis.add(beam);
   function fitScreen(aspect){let w=SCREEN_W,h=w/aspect;if(h>SCREEN_H){h=SCREEN_H;w=h*aspect;}screen.scale.set(w,h,1);
     const p=beamGeo.attributes.position,a=[[PROJ.x,PROJ.y,PROJ.z],[-w/2,SCREEN_CY-h/2,.1],[w/2,SCREEN_CY-h/2,.1],[w/2,SCREEN_CY+h/2,.1],[-w/2,SCREEN_CY+h/2,.1]];a.forEach((v,i)=>p.setXYZ(i,v[0],v[1],v[2]));p.needsUpdate=true;}
 
@@ -546,21 +581,21 @@ async function buildEngine(){
   const glowT=new THREE.CanvasTexture(cv(128,128,(x)=>{const g=x.createRadialGradient(64,54,2,64,64,64);g.addColorStop(0,'rgba(255,214,200,.9)');g.addColorStop(.35,'rgba(255,150,170,.22)');g.addColorStop(1,'rgba(255,120,150,0)');x.fillStyle=g;x.fillRect(0,0,128,128);}));glowT.colorSpace=THREE.SRGBColorSpace;
   const sconceMat=new THREE.MeshBasicMaterial({color:0xffffff}),glowMat=new THREE.MeshBasicMaterial({map:glowT,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
   const sconceGeo=new THREE.BoxGeometry(.1,.46,.2),glowGeo=new THREE.PlaneGeometry(1.7,2.3);
-  for(const sx of[-1,1])for(let z=8.6;z<DEPTH-1;z+=4.1){if(sx<0&&z>DZ0-1.5&&z<DZ1+1.5)continue;const y=floorY(sx*15.5,z)+2.7;
-    const b=new THREE.Mesh(sconceGeo,sconceMat);b.position.set(sx*(W-.06),y,z);scene.add(b);
-    const g=new THREE.Mesh(glowGeo,glowMat);g.position.set(sx*(W-.02),y+.1,z);g.rotation.y=-sx*Math.PI/2;scene.add(g);}
+  for(const sx of[-1,1]){const sb=[],sg=[];for(let z=8.6;z<DEPTH-1;z+=4.1){if(sx<0&&z>DZ0-1.5&&z<DZ1+1.5)continue;const y=floorY(sx*15.5,z)+2.7;
+      sb.push([sconceGeo,xf(sx*(W-.06),y,z)]);sg.push([glowGeo,xf(sx*(W-.02),y+.1,z,0,-sx*Math.PI/2)]);}
+    vis.add(new THREE.Mesh(merge(sb,true),sconceMat),new THREE.Mesh(merge(sg),glowMat));}
 
   /* ----- 조명 ----- */
-  const hemi=new THREE.HemisphereLight(0xffeee2,0x1c1618,0);scene.add(hemi);
-  const fills=[7,17,27].map(z=>{const l=new THREE.PointLight(0xffdcc0,0,0,0);l.position.set(0,19,z);scene.add(l);return l;});
-  const foyerL=new THREE.PointLight(0xffe9ee,9,16,1);foyerL.position.set(-19.6,2.9,5.25);scene.add(foyerL);
-  const scrL=new THREE.SpotLight(0xffffff,0,0,1.3,.75,.45);scrL.position.set(0,SCREEN_CY,.6);scrL.target.position.set(0,2.5,24);scene.add(scrL,scrL.target);
-  const scrFill=new THREE.PointLight(0xffffff,0,0,0);scrFill.position.set(0,SCREEN_CY,6);scene.add(scrFill);
+  const hemi=new THREE.HemisphereLight(0xffeee2,0x1c1618,0);vis.add(hemi);
+  const fills=[7,17,27].map(z=>{const l=new THREE.PointLight(0xffdcc0,0,0,0);l.position.set(0,19,z);vis.add(l);return l;});
+  const foyerL=new THREE.PointLight(0xffe9ee,9,16,1);foyerL.position.set(-19.6,2.9,5.25);vis.add(foyerL);
+  const scrL=new THREE.SpotLight(0xffffff,0,0,1.3,.75,.45);scrL.position.set(0,SCREEN_CY,.6);scrL.target.position.set(0,2.5,24);vis.add(scrL,scrL.target);
+  const scrFill=new THREE.PointLight(0xffffff,0,0,0);scrFill.position.set(0,SCREEN_CY,6);vis.add(scrFill);
   let house=1,houseTarget=1;
 
   /* ----- 안내 점과 내 자리 표시 ----- */
   const iDot=inst(new THREE.CircleGeometry(.085,14).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:hdr('#fff3e2',1.5)}),260);iDot.count=0;
-  const marks=Array.from({length:MAX_PEOPLE},()=>{const m=new THREE.Mesh(new THREE.OctahedronGeometry(.11),new THREE.MeshBasicMaterial({color:hdr('#ffffff',1.6)}));m.visible=false;scene.add(m);return m;});
+  const marks=Array.from({length:MAX_PEOPLE},()=>{const m=new THREE.Mesh(new THREE.OctahedronGeometry(.11),new THREE.MeshBasicMaterial({color:hdr('#ffffff',1.6)}));m.visible=false;vis.add(m);return m;});
 
   /* ----- 후처리: 은은하게 번지는 빛 ----- */
   let pipeline=null;
@@ -568,10 +603,10 @@ async function buildEngine(){
 
   /* ----- 스크린 내용 ----- */
   const SW=969,SH=700;
-  const SCR={base:'idle',movie:MOVIES[0],t0:performance.now()/1000,user:null,canvas:null,ctx:null,tex:null,dirty:false,avgT:0};
-  const avgC=cv(8,6,()=>{}),avgX=avgC.getContext('2d',{willReadFrequently:true});
+  const SCR={base:'idle',movie:MOVIES[0],t0:performance.now()/1000,user:null,canvas:null,ctx:null,tex:null,dirty:false,avgT:0,last:0,stale:false};
+  const avgC=document.createElement('canvas');avgC.width=8;avgC.height=6;const avgX=avgC.getContext('2d',{willReadFrequently:true});
   function newScreenCanvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.generateMipmaps=false;t.minFilter=t.magFilter=THREE.LinearFilter;
-    if(SCR.tex)SCR.tex.dispose();SCR.canvas=c;SCR.ctx=c.getContext('2d');SCR.tex=t;screenMat.map=t;screenMat.needsUpdate=true;}
+    if(SCR.tex)SCR.tex.dispose();SCR.last=0;SCR.canvas=c;SCR.ctx=c.getContext('2d');SCR.tex=t;screenMat.map=t;screenMat.needsUpdate=true;}
   function setBase(base,movie){if(SCR.base!==base||(movie&&SCR.movie!==movie)){SCR.base=base;if(movie)SCR.movie=movie;SCR.t0=performance.now()/1000;}}
   function drawIdle(x,t){const g=x.createRadialGradient(SW/2,SH*.45,20,SW/2,SH*.45,SW*.75);g.addColorStop(0,'#22222b');g.addColorStop(1,'#060608');x.fillStyle=g;x.fillRect(0,0,SW,SH);
     x.textAlign='center';x.textBaseline='middle';x.shadowColor=PINK;x.shadowBlur=30+20*Math.sin(t*1.6);x.fillStyle=PINK;x.font=`800 200px ${FONT}`;x.fillText('SJ✦',SW/2,SH*.42);x.shadowBlur=0;
@@ -590,7 +625,7 @@ async function buildEngine(){
   function userUI(){const u=SCR.user,v=u&&u.video;$('#btnSound').disabled=!v;$('#btnSound').textContent=v&&!v.muted?'소리 끄기':'소리 켜기';$('#btnReset').disabled=!u;
     $('#scrInfo').textContent=u?`${u.name} · ${u.w}×${u.h}${u.sw&&u.sw!==u.w?` → ${u.sw}×${u.sh}로 줄여 ${u.video?'재생':'표시'}`:''}`:'파일을 화면에 끌어다 놓아도 돼요. 처음엔 소리가 꺼져 있어요.';}
   E.setUserFile=file=>{const url=URL.createObjectURL(file),isV=/^video\//.test(file.type)||/\.(mp4|webm|mov|m4v|ogv)$/i.test(file.name);
-    const apply=(w,h,max,extra)=>{const k=Math.min(1,max/Math.max(w,h)),sw=Math.max(2,Math.round(w*k)),sh=Math.max(2,Math.round(h*k));clearUser();newScreenCanvas(sw,sh);fitScreen(w/h);SCR.user={name:file.name,url,w,h,sw,sh,...extra};SCR.dirty=true;userUI();E.debugUser={w,h,sw,sh,video:!!extra.video};toast(`「${file.name}」을 스크린에 틀었어요`);};
+    const apply=(w,h,max,extra)=>{const k=Math.min(1,max/Math.max(w,h)),sw=Math.max(2,Math.round(w*k)),sh=Math.max(2,Math.round(h*k));if(AD.state!=='off')endAd('user');clearUser();newScreenCanvas(sw,sh);fitScreen(w/h);SCR.user={name:file.name,url,w,h,sw,sh,...extra};SCR.dirty=true;userUI();E.debugUser={w,h,sw,sh,video:!!extra.video};toast(`「${file.name}」을 스크린에 틀었어요`);};
     if(isV){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='auto';v.src=url;
       v.addEventListener('loadedmetadata',()=>{apply(v.videoWidth,v.videoHeight,1280,{video:v});v.play().catch(()=>toast('재생이 막혔어요. 화면을 한 번 눌러 주세요'));
         if(v.requestVideoFrameCallback){const cb=()=>{if(!SCR.user||SCR.user.video!==v)return;SCR.dirty=true;v.requestVideoFrameCallback(cb);};v.requestVideoFrameCallback(cb);}else SCR.user.everyFrame=true;},{once:true});
@@ -598,16 +633,47 @@ async function buildEngine(){
     else{const img=new Image();img.onload=()=>apply(img.naturalWidth,img.naturalHeight,2048,{img});img.onerror=()=>{URL.revokeObjectURL(url);toast('이 이미지는 열 수 없어요');};img.src=url;}};
   E.toggleSound=()=>{const v=SCR.user&&SCR.user.video;if(!v)return;v.muted=!v.muted;if(!v.muted)v.play().catch(()=>{});userUI();toast(v.muted?'소리를 껐어요':'소리를 켰어요');};
   E.resetScreen=()=>{clearUser();newScreenCanvas(SW,SH);fitScreen(SCREEN_W/SCREEN_H);SCR.t0=performance.now()/1000;userUI();toast('원래 화면으로 돌렸어요');};
-  function updateScreen(now,dt){const u=SCR.user,x=SCR.ctx;
-    if(u){if(u.video){if((SCR.dirty||u.everyFrame)&&u.video.readyState>=2){x.drawImage(u.video,0,0,u.sw,u.sh);SCR.tex.needsUpdate=true;SCR.dirty=false;}}
+  const frS=new THREE.Frustum(),pmS=new THREE.Matrix4(),tmpC=new THREE.Color();
+  function screenInView(){if(W3.mode!=='walk')return true;pmS.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);frS.setFromProjectionMatrix(pmS,camera.coordinateSystem,camera.reversedDepth);return frS.intersectsObject(screen);}
+  function updateScreen(now,dt){const u=SCR.user,x=SCR.ctx,inView=screenInView(),due=now-SCR.last>=(inView?1/31:.25)||(inView&&SCR.stale);   // 스크린이 화면 밖이면 조명 색 계산용으로 1초에 4번만 그린다
+    if(AD.state==='play'){/* 광고는 updateAd가 그린다 */}
+    else if(u){if(u.video){if((SCR.dirty||u.everyFrame)&&due&&u.video.readyState>=2){x.drawImage(u.video,0,0,u.sw,u.sh);SCR.tex.needsUpdate=true;SCR.dirty=false;SCR.last=now;SCR.stale=!inView;}}
       else if(SCR.dirty){x.drawImage(u.img,0,0,u.sw,u.sh);SCR.tex.needsUpdate=true;SCR.dirty=false;}}
-    else{const t=now-SCR.t0;if(SCR.base==='show')drawShow(x,t,SCR.movie);else drawIdle(x,t);SCR.tex.needsUpdate=true;}
+    else if(due){const t=now-SCR.t0;if(SCR.base==='show')drawShow(x,t,SCR.movie);else drawIdle(x,t);SCR.tex.needsUpdate=true;SCR.last=now;SCR.stale=!inView;}
     SCR.avgT-=dt;if(SCR.avgT<=0){SCR.avgT=.12;avgX.drawImage(SCR.canvas,0,0,8,6);const d=avgX.getImageData(0,0,8,6).data;let r=0,g=0,b=0;for(let i=0;i<d.length;i+=4){r+=Math.pow(d[i]/255,2.2);g+=Math.pow(d[i+1]/255,2.2);b+=Math.pow(d[i+2]/255,2.2);}
       const n=d.length/4;r/=n;g/=n;b/=n;const area=screen.scale.x*screen.scale.y/(SCREEN_W*SCREEN_H),lum=(.2126*r+.7152*g+.0722*b)*area,mx=Math.max(r,g,b,1e-4);
       SCR.col=[.35+.65*r/mx,.35+.65*g/mx,.35+.65*b/mx];SCR.lum=lum;}
-    if(SCR.col){const k=Math.min(1,dt*6);scrL.color.lerp(new THREE.Color(...SCR.col),k);scrFill.color.copy(scrL.color);beamMat.color.copy(scrL.color);
+    if(SCR.col){const k=Math.min(1,dt*6);scrL.color.lerp(tmpC.setRGB(SCR.col[0],SCR.col[1],SCR.col[2]),k);scrFill.color.copy(scrL.color);beamMat.color.copy(scrL.color);
       scrL.intensity+=(SCR.lum*11-scrL.intensity)*k;scrFill.intensity+=(SCR.lum*.3-scrFill.intensity)*k;}
     beamMat.opacity=(1-house)*(.01+.022*Math.min(1,(SCR.lum||0)*2))*(.93+.07*Math.sin(now*23));}
+  /* ----- 상영 전 광고: 앉아서 조명이 어두워지면 한 편 틀고, 끝나거나 건너뛰면 본 영화 ----- */
+  const AD={src:'ads/saebit_company_30s.mp4',v:null,state:'off',seen:false,bad:false,t:0,ok:null,dirty:false,drawn:false,left:-1,chk:false,noAudio:false,log:[]};
+  function adVideo(){if(AD.v)return AD.v;const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='metadata';v.src=AD.src;
+    v.addEventListener('ended',()=>endAd('end'));v.addEventListener('error',()=>{AD.bad=true;if(AD.state!=='off'){endAd('error');toast('광고 영상을 불러오지 못해 바로 상영해요');}});AD.v=v;return v;}
+  function adUI(){const on=AD.state==='play';$('#adBox').hidden=!on;if(!on)return;$('#adSound').disabled=AD.noAudio;$('#adSound').textContent=AD.noAudio?'소리 없는 광고':(AD.v.muted?'소리 켜기':'소리 끄기');}
+  function adFit(){const v=AD.v,w=v.videoWidth||1920,h=v.videoHeight||1080,k=Math.min(1,1280/Math.max(w,h));AD.w=v.videoWidth;newScreenCanvas(Math.max(2,Math.round(w*k)),Math.max(2,Math.round(h*k)));fitScreen(w/h);
+    SCR.ctx.fillStyle='#000';SCR.ctx.fillRect(0,0,SCR.canvas.width,SCR.canvas.height);SCR.tex.needsUpdate=true;}
+  function startAd(){const v=adVideo();AD.state='play';AD.seen=true;AD.t=performance.now()/1000;AD.ok=null;AD.dirty=false;AD.drawn=false;AD.left=-1;AD.chk=false;v.preload='auto';v.muted=true;try{v.currentTime=0;}catch(e){}
+    adFit();v.play().catch(()=>{});adUI();
+    if(v.requestVideoFrameCallback){const cb=()=>{if(AD.state!=='play')return;AD.dirty=true;v.requestVideoFrameCallback(cb);};v.requestVideoFrameCallback(cb);}}
+  function endAd(why){if(AD.state==='off')return;const playing=AD.state==='play';AD.state='off';AD.log.push(why);if(AD.v)AD.v.pause();adUI();
+    if(playing&&!SCR.user){newScreenCanvas(SW,SH);fitScreen(SCREEN_W/SCREEN_H);}
+    if(W3.seated&&why!=='stand'){SCR.base='show';SCR.movie=W3.movie;SCR.t0=performance.now()/1000;}W3.hudKey='';}
+  function updateAd(now){
+    if(AD.state==='wait'){if(!W3.seated)AD.state='off';else if(house<.08)startAd();return;}
+    if(AD.state!=='play')return;const v=AD.v,x=SCR.ctx;
+    if(v.readyState>=2){
+      if(AD.ok===null){try{const c=cv(2,2,()=>{}),cx=c.getContext('2d');cx.drawImage(v,0,0,2,2);cx.getImageData(0,0,1,1);AD.ok=true;}   // 파일을 직접 연(file://) 화면은 보안 규칙상 영상을 3D 스크린에 올릴 수 없다
+        catch(e){AD.bad=true;endAd('blocked');toast('파일을 직접 연 화면에서는 브라우저 보안 규칙 때문에 광고를 건너뛰어요',4200);return;}}
+      if(v.videoWidth&&AD.w!==v.videoWidth)adFit();
+      if(AD.dirty||!v.requestVideoFrameCallback||!AD.drawn){const cw=SCR.canvas.width,ch=SCR.canvas.height,u=ch/720;x.drawImage(v,0,0,cw,ch);
+        x.fillStyle='rgba(0,0,0,.55)';x.fillRect(22*u,20*u,86*u,40*u);x.fillStyle='#fff';x.font=`700 ${24*u}px ${FONT}`;x.textAlign='center';x.textBaseline='middle';x.fillText('광고',65*u,41*u);
+        SCR.tex.needsUpdate=true;AD.dirty=false;AD.drawn=true;}}
+    else if(!AD.drawn&&now-AD.t>8){endAd('timeout');toast('광고가 늦어져 바로 상영해요');return;}
+    const left=Math.max(0,Math.ceil((v.duration||30)-v.currentTime));if(left!==AD.left){AD.left=left;$('#adLeft').textContent=`${left}초 남음`;}
+    if(!AD.chk&&v.currentTime>1){AD.chk=true;if('webkitAudioDecodedByteCount' in v&&v.webkitAudioDecodedByteCount===0){AD.noAudio=true;adUI();}}}
+  E.skipAd=()=>endAd('skip');
+  E.adSound=()=>{const v=AD.v;if(!v||AD.state!=='play'||AD.noAudio)return;v.muted=!v.muted;adUI();toast(v.muted?'광고 소리를 껐어요':'광고 소리를 켰어요');};
   function updateLights(dt){house+=(houseTarget-house)*Math.min(1,dt*1.3);hemi.intensity=.06+1.0*house;fills.forEach(l=>l.intensity=.03+.5*house);
     sconceMat.color.setRGB(1.0,.82,.78).multiplyScalar(.4+1.2*house);glowMat.opacity=.1+.42*house;topLogo.material.opacity=.22+.78*house;}
 
@@ -635,23 +701,24 @@ async function buildEngine(){
   E.enterPreview=(s,sold,movie)=>{W3.mode='preview';pvCam.seat=s;const a=aim(s);pvCam.yaw=a.yaw;pvCam.pitch=a.pitch;setOccupancy(frontCrowd(sold,[s]));hideGuide();houseTarget=.1;house=Math.min(house,.3);setBase('show',movie);run(true);};
   E.enterCompare=(a,b,sold,movie)=>{W3.mode='compare';W3.cmp=[a,b];pvCam.dyaw=0;pvCam.dpitch=0;setOccupancy(frontCrowd(sold,[a,b]));hideGuide();houseTarget=.1;house=Math.min(house,.3);setBase('show',movie);run(true);};
   E.enterWalk=({sold,seats,movie})=>{W3.mode='walk';W3.seated=null;W3.auto=null;W3.mine=seats;W3.movie=movie;W3.keys.clear();setOccupancy(sold);teleport(START.x,START.y,START.z);P.yaw=-Math.PI/2;P.pitch=0;P.grounded=false;
-    houseTarget=1;house=1;setBase('idle');hideGuide();
+    houseTarget=1;house=1;endAd('stand');AD.seen=false;if(!AD.bad)adVideo();setBase('idle');hideGuide();
     if(seats.length){const pts=pathTo(seats[0]);let k=0;for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],len=Math.hypot(b.x-a.x,b.z-a.z),n=Math.max(1,Math.round(len/.7));
         for(let j=0;j<n&&k<260;j++){const x=a.x+(b.x-a.x)*j/n,z=a.z+(b.z-a.z)*j/n;put(iDot,k++,x,floorY(x,z)+.02,z);}}
       iDot.count=k;iDot.instanceMatrix.needsUpdate=true;seats.forEach((s,i)=>{if(marks[i]){marks[i].visible=true;marks[i].position.set(s.x,s.y+1.75,s.z);}});}
     W3.hudKey='';run(true);};
-  E.pause=()=>{W3.mode='off';W3.keys.clear();run(false);};
+  E.pause=()=>{endAd('stand');W3.mode='off';W3.keys.clear();run(false);};
   E.toggleAuto=()=>{if(W3.mode!=='walk'||W3.seated||!W3.mine.length)return;if(W3.auto){W3.auto=null;return;}
     const s=W3.mine[0],pts=pathTo(s);let i=0,best=1e9;pts.forEach((p,k)=>{const d=Math.hypot(p.x-P.x,p.z-P.z);if(d<best-.01){best=d;i=k;}});
     // 가까운 지점부터 시작하되, 이미 객석 안이면 그 지점으로 곧장 가지 못할 수 있어 입구 쪽 점부터 차례로 간다
     if(P.z<9.4||Math.abs(P.x)>W)i=Math.min(i,P.x<-W?0:(Math.abs(P.x+SIDE_X)<1.2?2:Math.min(i,3)));W3.auto={pts,i,seat:s,stuck:0};};
   function nearSeat(){const feet=P.y-HALF-RAD,r=Math.floor((P.z-Z0)/PITCH);if(r<0||r>15||P.z>rowZ(r)+.8||Math.abs(feet-H[r])>.3)return null;
-    let best=null,bd=.75;for(const s of SEATS){if(s.r!==r)continue;const d=Math.abs(s.x-P.x);if(d<bd){bd=d;best=s;}}return best;}
+    let best=null,bd=.75;for(const s of BYROW[r]){const d=Math.abs(s.x-P.x);if(d<bd){bd=d;best=s;}}return best;}
   E.trySit=()=>{if(W3.mode!=='walk'||W3.seated)return false;const s=W3.near;if(!s)return false;if(E.occ.has(s.id)){toast('이미 관객이 앉아 있는 자리예요');return false;}sit(s);return true;};
-  function sit(s){W3.seated=s;W3.auto=null;W3.keys.clear();const a=aim(s);P.yaw=a.yaw;P.pitch=a.pitch;houseTarget=.02;setBase('show',W3.movie);iDot.count=0;}
-  E.stand=()=>{const s=W3.seated;if(!s)return;W3.seated=null;const p=standPos(s);teleport(p.x,p.y,p.z);P.grounded=false;houseTarget=1;setBase('idle');};
+  function sit(s){W3.seated=s;W3.auto=null;W3.keys.clear();const a=aim(s);P.yaw=a.yaw;P.pitch=a.pitch;houseTarget=.02;iDot.count=0;
+    if(!AD.seen&&!AD.bad&&!SCR.user){AD.state='wait';adVideo().preload='auto';setBase('idle');}else setBase('show',W3.movie);}   // 이번 입장에서 처음 앉으면 광고부터
+  E.stand=()=>{const s=W3.seated;if(!s)return;if(AD.state==='wait')AD.seen=false;endAd('stand');W3.seated=null;const p=standPos(s);teleport(p.x,p.y,p.z);P.grounded=false;houseTarget=1;setBase('idle');};
   function walkHUD(){const s=W3.seated,near=W3.near,mine=W3.mine,isMine=x=>x&&mine.some(m=>m.id===x.id);let key,msg,btn='';
-    if(s){key='s'+s.id;msg=`${s.label}에 앉았어요${isMine(s)?' (내 자리)':''}. 조명이 어두워지고 상영이 시작돼요. 드래그로 둘러보세요.`;btn='<button class="hb pk" data-act="stand">일어나기</button>';}
+    if(s){key='s'+s.id+AD.state;msg=`${s.label}에 앉았어요${isMine(s)?' (내 자리)':''}. ${AD.state==='off'?'조명이 어두워지고 상영이 시작돼요.':'조명이 어두워지면 광고 한 편을 보고 상영이 시작돼요.'} 드래그로 둘러보세요.`;btn='<button class="hb pk" data-act="stand">일어나기</button>';}
     else if(W3.auto){key='auto';msg='내 자리까지 자동으로 걸어가는 중이에요…';btn='<button class="hb" data-act="auto">자동 걷기 멈추기</button>';}
     else{const occ=near&&E.occ.has(near.id);key='w'+(near?near.id:'-')+occ;
       msg=near?(occ?`${near.label}에는 관객이 앉아 있어서 앉을 수 없어요`:`<kbd>E</kbd> ${near.label}${isMine(near)?' (내 자리)':''}에 앉기`):`<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 걷기 · <kbd>Shift</kbd> 달리기 · 드래그로 둘러보기${mine.length?' · 바닥의 안내 점을 따라가세요':' · 빈자리 앞에서 <kbd>E</kbd>'}`;
@@ -667,10 +734,26 @@ async function buildEngine(){
         if(f||r){const sp=(K.has('ShiftLeft')||K.has('ShiftRight')?5.6:2.7)/Math.hypot(f,r),s=Math.sin(P.yaw),c=Math.cos(P.yaw);vx=(-s*f+c*r)*sp;vz=(-c*f-s*r)*sp;}}
       stepPlayer(dt,vx,vz);W3.near=nearSeat();P.camY+=(P.y+EYE-P.camY)*Math.min(1,dt*11);camera.position.set(P.x,P.camY,P.z);}
     else{const e=seatEye(W3.seated);camera.position.set(e.x,e.y,e.z);}
-    camera.rotation.set(P.pitch,P.yaw,0);marks.forEach((m,i)=>{if(m.visible){m.rotation.y+=dt*1.5;m.position.y=W3.mine[i].y+1.75+Math.sin(performance.now()/500+i)*.05;}});walkHUD();}
+    camera.rotation.set(P.pitch,P.yaw,0);marks.forEach((m,i)=>{if(m.visible){m.rotation.y+=dt*1.5;m.position.y=W3.seated?-9:W3.mine[i].y+1.75+Math.sin(performance.now()/500+i)*.05;}});walkHUD();}   // 앉으면 내 자리 표시는 치운다(상영 중 눈부심 방지)
+
+  /* ----- 충돌 박스만 보기(디버그): C 키 또는 화면 위 버튼 ----- */
+  const DBG={on:false,built:false,t:0},KCOL={f:[.5,.5,.56],t:[.25,.75,1],s:[.3,1,.45],w:[.62,.66,1],c:[1,.25,.5]};
+  function buildDbg(){DBG.built=true;const lp=[],lc=[],fp=[],fc=[],fi=[],ED=[0,1,1,3,3,2,2,0,4,5,5,7,7,6,6,4,0,4,1,5,2,6,3,7],FA=[0,1,3,0,3,2,4,6,7,4,7,5,0,4,5,0,5,1,2,3,7,2,7,6,0,2,6,0,6,4,1,5,7,1,7,3];
+    for(const[x0,x1,y0,y1,z0,z1,k]of SOL){const c=KCOL[k],cs=[];for(let i=0;i<8;i++)cs.push([i&1?x1:x0,i&2?y1:y0,i&4?z1:z0]);
+      for(const e of ED){lp.push(...cs[e]);lc.push(...c);}const b=fp.length/3;for(const q of cs){fp.push(...q);fc.push(...c);}for(const f of FA)fi.push(b+f);}
+    const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(lp,3));lg.setAttribute('color',new THREE.Float32BufferAttribute(lc,3));
+    const fg=new THREE.BufferGeometry();fg.setAttribute('position',new THREE.Float32BufferAttribute(fp,3));fg.setAttribute('color',new THREE.Float32BufferAttribute(fc,3));fg.setIndex(fi);
+    const fm=new THREE.Mesh(fg,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.13,depthWrite:false,side:THREE.DoubleSide}));fm.frustumCulled=false;
+    const lm=new THREE.LineSegments(lg,new THREE.LineBasicMaterial({vertexColors:true}));lm.frustumCulled=false;dbg.add(fm,lm);}
+  const dbgLegend=`<br><i style="background:#8080a0"></i>바닥<i style="background:#40bfff"></i>계단식 단<i style="background:#4dff73"></i>통로 계단<i style="background:#9ea8ff"></i>벽<i style="background:#ff4080"></i>좌석 줄`;
+  function dbgHUD(){const b=$('#dbgBtn');b.classList.toggle('on',DBG.on);b.innerHTML=`<kbd>C</kbd>${DBG.on?'충돌 박스만 보는 중 · 다시 누르면 원래 화면':'충돌 박스 보기'}`;$('#dbgInfo').hidden=!DBG.on;}
+  function dbgTick(now){if(now-DBG.t<.15)return;DBG.t=now;const feet=P.y-HALF-RAD;
+    $('#dbgInfo').innerHTML=`충돌 박스 ${SOL.length}개 + 내 몸(캡슐 높이 ${(2*(HALF+RAD)).toFixed(1)}m)`+(W3.mode==='walk'?` · 내 위치 x ${P.x.toFixed(2)} · 발 높이 ${feet.toFixed(2)} · z ${P.z.toFixed(2)} · ${W3.seated?'앉음':P.grounded?'바닥에 닿음':'공중'}`:'')+dbgLegend;}
+  E.toggleDebug=on=>{DBG.on=on===undefined?!DBG.on:!!on;if(DBG.on&&!DBG.built)buildDbg();vis.visible=!DBG.on;dbg.visible=DBG.on;scene.background.set(DBG.on?0x0a0c12:0x020203);DBG.t=0;dbgHUD();return DBG.on;};
+  E.dbg=DBG;
 
   /* ----- 입력 ----- */
-  addEventListener('keydown',e=>{if(W3.mode==='off')return;if(e.code==='Escape'&&(W3.mode==='preview'||W3.mode==='compare'))return backToMap();if(W3.mode!=='walk')return;
+  addEventListener('keydown',e=>{if(W3.mode==='off')return;if(e.code==='Escape'&&(W3.mode==='preview'||W3.mode==='compare'))return backToMap();if(e.code==='KeyC'&&!e.repeat&&!e.metaKey&&!e.ctrlKey&&!e.altKey){E.toggleDebug();return;}if(W3.mode!=='walk')return;
     if(e.code==='KeyE'&&!e.repeat){if(!W3.seated)E.trySit();return;}W3.keys.add(e.code);if(e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault();});
   addEventListener('keyup',e=>W3.keys.delete(e.code));addEventListener('blur',()=>W3.keys.clear());
   let drag=null;
@@ -685,16 +768,18 @@ async function buildEngine(){
   let vw=0,vh=0;
   function resize(){const w=innerWidth,h=innerHeight;if(w===vw&&h===vh)return;vw=w;vh=h;renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();cmpCams.forEach(c=>{c.aspect=(w/2)/h;c.updateProjectionMatrix();});}
   addEventListener('resize',()=>{if(W3.mode!=='off')resize();});
-  let last=0,running=false;E.frames=0;
-  function frame(){const now=performance.now()/1000,dt=Math.min(.05,Math.max(.001,now-last));last=now;resize();
-    updateLights(dt);updateScreen(now,dt);
+  let last=0,running=false;E.frames=0;E.cpuMs=0;
+  const gpuDone=()=>{const d=renderer.backend.device,g=renderer.backend.gl;if(d)return d.queue.onSubmittedWorkDone();if(g)g.finish();return Promise.resolve();};
+  function frame(){const _t=performance.now();frame2();E.cpuMs+=performance.now()-_t;if(!E.t.first){E.t.first=performance.now();E.tFirstFrame=Math.round(E.t.first);gpuDone().then(()=>E.t.firstDone=performance.now());}}
+  function frame2(){const now=performance.now()/1000,dt=Math.min(.05,Math.max(.001,now-last));last=now;resize();
+    updateLights(dt);updateAd(now);updateScreen(now,dt);if(DBG.on)dbgTick(now);
     if(W3.mode==='walk')updateWalk(dt);
     else if(W3.mode==='preview'){const e=seatEye(pvCam.seat);camera.position.set(e.x,e.y,e.z);camera.rotation.set(pvCam.pitch,pvCam.yaw,0);}
     if(W3.mode==='compare'){const half=Math.floor(vw/2);renderer.autoClear=false;renderer.setScissorTest(true);
       W3.cmp.forEach((s,k)=>{const a=aim(s),c=cmpCams[k];c.position.set(a.e.x,a.e.y,a.e.z);c.rotation.set(Math.max(-1.35,Math.min(1.35,a.pitch+pvCam.dpitch)),a.yaw+pvCam.dyaw,0);
         renderer.setViewport(k*half,0,half,vh);renderer.setScissor(k*half,0,half,vh);renderer.clear();renderer.render(scene,c);});
       renderer.setScissorTest(false);renderer.setViewport(0,0,vw,vh);renderer.autoClear=true;}
-    else if(pipeline)pipeline.render();else renderer.render(scene,camera);
+    else if(pipeline&&!DBG.on)pipeline.render();else renderer.render(scene,camera);
     E.frames++;}
   function run(on){if(on){vw=0;last=performance.now()/1000;if(!running){running=true;renderer.setAnimationLoop(frame);}}else if(running){running=false;renderer.setAnimationLoop(null);}}
 
@@ -702,7 +787,23 @@ async function buildEngine(){
   if(pendingFile){E.setUserFile(pendingFile);pendingFile=null;}
 
   /* ----- 검증용 도구(콘솔에서 __sj 로 부른다) ----- */
-  E.sim={P,W3,SCR,teleport,lights:{hemi,fills,scrL,scrFill},get house(){return house;},
+  E.perf=()=>{let verts=0,tris=0,meshes=0,bytes=0;const seen=new Set();scene.traverseVisible(o=>{if(!o.isMesh||!o.geometry||!o.geometry.attributes.position)return;const g=o.geometry,n=g.attributes.position.count,k=o.isInstancedMesh?o.count:1;if(!k)return;meshes++;verts+=n*k;tris+=(g.index?g.index.count:n)/3*k;
+      if(!seen.has(g)){seen.add(g);for(const a of Object.values(g.attributes))bytes+=a.array.byteLength;if(g.index)bytes+=g.index.array.byteLength;}if(o.isInstancedMesh&&!seen.has(o)){seen.add(o);bytes+=o.instanceMatrix.array.byteLength+(o.instanceColor?o.instanceColor.array.byteLength:0);}});
+    const r=renderer.info.render;return{sceneMeshes:meshes,sceneVerts:verts,sceneTris:Math.round(tris),vertexBufferKB:+(bytes/1024).toFixed(1),drawCalls:r.drawCalls,gpuTris:r.triangles,infoKeys:Object.keys(r).join(',')};};
+  E.count=cam=>{cam.updateMatrixWorld();const fr=new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse),cam.coordinateSystem,cam.reversedDepth);
+    let verts=0,tris=0,objs=0;scene.updateMatrixWorld();scene.traverseVisible(o=>{if(!(o.isMesh||o.isLineSegments)||!o.geometry||!o.geometry.attributes.position)return;const g=o.geometry,n=g.attributes.position.count,k=o.isInstancedMesh?o.count:1;if(!k)return;
+      if(o.frustumCulled&&!fr.intersectsObject(o))return;objs++;verts+=n*k;if(o.isMesh)tris+=(g.index?g.index.count:n)/3*k;});return{objs,verts,tris:Math.round(tris)};};
+  E.bench=async(n=150)=>{const was=running;run(false);resize();const draw=()=>{if(pipeline)pipeline.render();else renderer.render(scene,camera);};
+    const ms=SEATS.find(s=>s.r===7&&s.j===20),a=aim(ms);
+    const V={lobby:[START.x,START.y+EYE,START.z,-Math.PI/2,0],backRowToScreen:[0,H[15]+1.7,30.6,0,-.12],seatH21:[a.e.x,a.e.y,a.e.z,a.yaw,a.pitch],frontLookBack:[0,1.7,5,Math.PI,.15],aisleToWall:[0,H[8]+1.7,rowZ(8)+.3,Math.PI/2,0]},out={};
+    const view=(v,sec)=>new Promise(res=>{let f=0,cpu=0,t0=0;renderer.setAnimationLoop(()=>{const t=performance.now();if(!t0){t0=t;return;}camera.position.set(v[0],v[1],v[2]);camera.rotation.set(v[4],v[3],0);updateLights(.008);updateScreen(t/1000,.008);draw();cpu+=performance.now()-t;f++;
+      if(t-t0>=sec*1000){renderer.setAnimationLoop(null);res({fps:+(f/((t-t0)/1000)).toFixed(1),cpuMs:+(cpu/f).toFixed(2)});}});});
+    for(const[k,v]of Object.entries(V)){await view(v,.4);const m=await view(v,n/60);
+      const r=renderer.info.render;const c=E.count(camera);
+      out[k]={...m,drawCalls:r.drawCalls,gpuTris:r.triangles,objs:c.objs,verts:c.verts};}
+    if(was)run(true);return out;};
+  E.fps=async(sec=3)=>{const f0=E.frames,c0=E.cpuMs,t0=performance.now();await new Promise(r=>setTimeout(r,sec*1000));const n=E.frames-f0,dt=(performance.now()-t0)/1000;return{fps:+(n/dt).toFixed(1),cpuMsPerFrame:+((E.cpuMs-c0)/Math.max(1,n)).toFixed(3)};};
+  E.sim={P,W3,SCR,AD,SOL,teleport,lights:{hemi,fills,scrL,scrFill},get house(){return house;},
     walkTo(seat,speed=3.4,max=9000){teleport(START.x,START.y,START.z);P.grounded=false;const pts=pathTo(seat),dt=1/60;let i=0;
       for(let n=0;n<max;n++){const wp=pts[i],dx=wp.x-P.x,dz=wp.z-P.z,d=Math.hypot(dx,dz);
         if(d<.14){if(++i>=pts.length){const feet=P.y-HALF-RAD;return{ok:Math.abs(feet-seat.y)<.12,seat:seat.short,steps:n,feet:+feet.toFixed(2),want:seat.y};}continue;}
@@ -710,6 +811,11 @@ async function buildEngine(){
       return{ok:false,seat:seat.short,wp:i,at:[+P.x.toFixed(2),+(P.y-HALF-RAD).toFixed(2),+P.z.toFixed(2)]};},
     reachAll(speed){const out=[];for(let r=0;r<16;r++){const row=SEATS.filter(s=>s.r===r),h=row.length/2;for(const s of[row[0],row[h-1],row[h],row[row.length-1]])out.push(this.walkTo(s,speed));}
       return{total:out.length,ok:out.filter(o=>o.ok).length,fail:out.filter(o=>!o.ok)};}};
+  // 셰이더·그림을 미리 올려 둔다: 모든 물체를 한 번 그려 두면 들어갈 때 첫 화면이 바로 뜬다
+  try{resize();setOccupancy(TOUR_SHOW.sold);updateLights(.016);updateScreen(performance.now()/1000,.016);camera.position.set(START.x,START.y+EYE,START.z);camera.rotation.set(0,-Math.PI/2,0);
+    const fc=[];scene.traverse(o=>{if(o.frustumCulled){fc.push(o);o.frustumCulled=false;}});if(pipeline)pipeline.render();else renderer.render(scene,camera);fc.forEach(o=>o.frustumCulled=true);await gpuDone();setOccupancy(new Set());}
+  catch(e){console.warn('미리 그려 두기를 건너뛰어요',e);}
+  vw=0;E.t.built=performance.now();
   return E;
 }
 
@@ -717,6 +823,9 @@ async function buildEngine(){
 window.__sj={S,E,SEATS,SHOWS,seatStats,floorY,init3D,UI};
 render();
 // 자체 점검: 주소 끝에 #selftest 를 붙이면 3D를 올리고 통로 걷기 시험 결과를 <html data-selftest>에 적는다
+if(location.hash==='#tour')startWalk(false);
+// 예매 화면을 보는 동안 3D 상영관을 뒤에서 미리 지어 둔다(데이터 절약 모드면 하지 않음)
+else if(location.hash!=='#selftest'&&!(navigator.connection&&navigator.connection.saveData))(window.requestIdleCallback||(f=>setTimeout(f,400)))(()=>init3D().catch(()=>{}),{timeout:1500});
 if(location.hash==='#selftest')init3D().then(E=>{const r=E.sim.reachAll(5.6);document.documentElement.dataset.selftest=`${E.backend} reach ${r.ok}/${r.total}`;}).catch(e=>{document.documentElement.dataset.selftest='FAIL '+(e.message||e);});
 </script>
 </body>
