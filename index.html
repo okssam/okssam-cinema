@@ -1,0 +1,723 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SJ 시네마 IMAX관 · 예매부터 관람까지 (실습용)</title>
+<meta name="description" content="가상 극장 SJ 시네마 IMAX관에서 예매, 좌석 시야 확인, 입장, 관람까지 체험하는 실습용 페이지입니다. 실제 극장과 관계없습니다.">
+<meta name="theme-color" content="#FF3F7D">
+<meta property="og:type" content="website">
+<meta property="og:title" content="SJ 시네마 IMAX관 · 예매부터 관람까지 (실습용)">
+<meta property="og:description" content="가상 극장에서 예매하고, 좌석 시야를 3D로 확인하고, 걸어 들어가 앉아 보는 실습용 페이지">
+<meta property="og:url" content="https://okssam-cinema.vercel.app">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='13' fill='%23FF3F7D'/%3E%3Ctext x='32' y='41' font-size='24' font-weight='800' text-anchor='middle' textLength='52' lengthAdjust='spacingAndGlyphs' fill='%23fff' font-family='Arial,Helvetica,sans-serif'%3ESJ%E2%9C%A6%3C/text%3E%3C/svg%3E">
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+  "three/webgpu":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+  "three/tsl":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+  "@dimforge/rapier3d-compat":"https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+}}
+</script>
+<style>
+:root{--pink:#FF3F7D;--deep:#D91C67;--soft:#FFD6E4;--soft2:#FFB3CD;--ink:#333333;--line:#f1dfe6;--bg:#fff8fa}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;color:var(--ink);background:var(--bg);-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;cursor:pointer}
+.logo{font-weight:800;color:var(--pink);font-size:28px;letter-spacing:-.5px;line-height:1}
+#app{min-height:100%;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:10px;padding:14px 20px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.top .cin{font-weight:700;font-size:17px}
+.top .demo{margin-left:auto;font-size:12px;background:var(--soft);color:var(--deep);padding:5px 10px;border-radius:99px;font-weight:600;white-space:nowrap}
+.steps{display:flex;gap:6px;padding:10px 20px;background:#fff;border-bottom:1px solid var(--line);overflow-x:auto;font-size:13px}
+.steps span{white-space:nowrap;padding:5px 11px;border-radius:99px;background:#f6f1f3;color:#998}
+.steps span.on{background:var(--pink);color:#fff;font-weight:700}
+.steps span.done{background:var(--soft);color:var(--deep)}
+main{flex:1;width:100%;max-width:1080px;margin:0 auto;padding:22px 20px 60px}
+h1{font-size:26px;margin:6px 0 8px}
+h2{font-size:20px;margin:0 0 14px}
+p.lead{margin:0 0 20px;color:#666;line-height:1.6}
+.btn{border:0;border-radius:12px;padding:13px 20px;font-weight:700;background:var(--pink);color:#fff;transition:background .12s,transform .05s}
+.btn:hover{background:#f5326f}.btn:active{background:var(--deep);transform:translateY(1px)}
+.btn[disabled]{background:#e6dfe2;color:#aaa;cursor:not-allowed}
+.btn.ghost{background:#fff;color:var(--deep);border:1.5px solid var(--soft2)}
+.btn.ghost:active{background:var(--soft)}
+.btn.sm{padding:8px 13px;border-radius:10px;font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.hero{background:linear-gradient(135deg,#fff 0%,var(--soft) 100%);border:1px solid var(--soft2);border-radius:22px;padding:34px 28px;margin-bottom:20px}
+.hero .logo{font-size:54px;margin-bottom:10px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:18px 0 22px}
+.facts div{background:#fff;border-radius:14px;padding:12px 14px;border:1px solid var(--line)}
+.facts b{display:block;font-size:19px;color:var(--deep)}
+.facts small{color:#777}
+.note{font-size:13px;color:#888;line-height:1.6}
+.movies{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}
+.movie{border:2px solid transparent;border-radius:18px;background:#fff;padding:0;text-align:left;overflow:hidden;box-shadow:0 2px 10px rgba(217,28,103,.07)}
+.movie:hover{border-color:var(--soft2)}.movie.on{border-color:var(--pink)}
+.poster{height:250px;display:flex;flex-direction:column;justify-content:flex-end;padding:16px;color:#fff;position:relative}
+.poster .t{font-size:25px;font-weight:800;line-height:1.15;text-shadow:0 2px 12px rgba(0,0,0,.35)}
+.poster .tg{font-size:13px;opacity:.9;margin-top:6px}
+.poster .star{position:absolute;right:14px;top:10px;font-size:34px;opacity:.5}
+.minfo{padding:12px 16px 15px;font-size:14px;color:#666;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.rate{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;padding:0 5px;border-radius:7px;color:#fff;font-weight:800;font-size:12px}
+.r-ALL{background:#2ea44f}.r-12{background:#e5a50a}.r-15{background:#e66100}.r-19{background:#d32f2f}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:16px}
+.days{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.day{border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:10px 16px;font-weight:600}
+.day.on{background:var(--pink);border-color:var(--pink);color:#fff}
+.times{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.time{border:1.5px solid var(--line);background:#fff;border-radius:14px;padding:12px;text-align:left}
+.time b{font-size:20px;display:block}.time small{color:#777}
+.time.on{border-color:var(--pink);background:var(--soft)}
+.time[disabled]{background:#f4f1f2;color:#aaa;cursor:not-allowed}.time[disabled] small{color:#c33;font-weight:700}
+.cnt{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.cnt:last-of-type{border-bottom:0}.cnt .nm{flex:1}.cnt .nm small{display:block;color:#888}
+.cnt button{width:38px;height:38px;border-radius:50%;border:1.5px solid var(--soft2);background:#fff;font-size:20px;font-weight:700;color:var(--deep)}
+.cnt button:active{background:var(--soft)}.cnt button[disabled]{border-color:#e4e0e2;color:#ccc;cursor:not-allowed}
+.cnt .n{width:26px;text-align:center;font-weight:800;font-size:19px}
+.sum{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px}
+.mapwrap{overflow-x:auto;padding-bottom:8px}
+.map{position:relative;margin:0 auto}
+.map .scr{position:absolute;left:6%;right:6%;top:6px;height:26px;border-radius:6px 6px 40px 40px/6px 6px 16px 16px;background:linear-gradient(#ddd,#f6f6f6);font-size:11px;letter-spacing:6px;color:#999;display:flex;align-items:center;justify-content:center}
+.seat{position:absolute;border:0;padding:0;border-radius:3px 3px 5px 5px;background:var(--soft2)}
+.seat:hover{background:var(--pink);outline:2px solid var(--deep);z-index:2}
+.seat.sold{background:#d9d5d7;cursor:not-allowed;outline:0}
+.seat.pk{background:var(--deep);outline:2px solid #333}
+.seat.cmp{background:#333}
+.rl{position:absolute;font-size:10px;color:#999;font-weight:700;width:14px;text-align:center}
+.legend{display:flex;gap:14px;font-size:13px;color:#666;flex-wrap:wrap;margin:10px 0}
+.legend i{display:inline-block;width:13px;height:13px;border-radius:3px;margin-right:5px;vertical-align:-2px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{background:var(--soft);color:var(--deep);border:0;border-radius:99px;padding:6px 11px;font-weight:700;font-size:14px}
+.banner{background:#333;color:#fff;border-radius:12px;padding:10px 14px;margin-bottom:10px;display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:14px}
+table.pay{width:100%;border-collapse:collapse}table.pay td{padding:9px 0;border-bottom:1px solid var(--line)}table.pay td:last-child{text-align:right;font-weight:600}
+.total{font-size:22px;font-weight:800;color:var(--deep)}
+.ticket{max-width:360px;margin:0 auto 18px;background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 10px 36px rgba(217,28,103,.18);border:1px solid var(--soft2)}
+.ticket .th{background:var(--pink);color:#fff;padding:18px 20px;display:flex;justify-content:space-between;align-items:center}
+.ticket .th .logo{color:#fff;font-size:30px}
+.ticket .tb{padding:18px 20px}
+.ticket .tt{font-size:23px;font-weight:800;margin-bottom:12px}
+.ticket dl{display:grid;grid-template-columns:76px 1fr;gap:7px 8px;margin:0;font-size:14px}.ticket dt{color:#999}.ticket dd{margin:0;font-weight:600}
+.ticket .cut{border-top:2px dashed var(--soft2);margin:16px -20px 14px;position:relative}
+.ticket .cut:before,.ticket .cut:after{content:"";position:absolute;top:-11px;width:20px;height:20px;border-radius:50%;background:var(--bg);border:1px solid var(--soft2)}
+.ticket .cut:before{left:-11px}.ticket .cut:after{right:-11px}
+.ticket .qr{display:flex;gap:14px;align-items:center}.ticket canvas{width:104px;height:104px;border-radius:8px;image-rendering:pixelated}
+.center{text-align:center}.center .row{justify-content:center}
+/* 3D */
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;background:#000;touch-action:none;z-index:20;cursor:grab}
+#gl:active{cursor:grabbing}
+#hud{position:fixed;inset:0;z-index:30;pointer-events:none;color:#fff;font-size:14px}
+#hud>*{pointer-events:auto}
+.panel{background:rgba(18,16,20,.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:12px 14px}
+.hud-top{position:absolute;left:14px;top:12px;display:flex;align-items:center;gap:10px;background:rgba(18,16,20,.6);border-radius:14px;padding:8px 12px}
+.hud-top .logo{font-size:22px}
+.badge{font-size:11px;font-weight:700;padding:3px 8px;border-radius:99px;background:rgba(255,255,255,.14)}
+#scrPanel{position:absolute;right:14px;top:12px;width:232px;display:flex;flex-direction:column;gap:7px}
+#scrPanel small{color:#bbb;line-height:1.4}
+.hb{border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.1);color:#fff;border-radius:10px;padding:9px 12px;font-weight:600}
+.hb:hover{background:rgba(255,255,255,.18)}.hb:active{background:var(--deep)}
+.hb.pk{background:var(--pink);border-color:var(--pink)}.hb.pk:active{background:var(--deep)}
+.hb[disabled]{opacity:.4;cursor:not-allowed}
+#statPanel{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:min(880px,calc(100% - 28px))}
+#statPanel h3{margin:0 0 8px;font-size:16px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}
+.stats div{background:rgba(255,255,255,.08);border-radius:12px;padding:9px 10px}
+.stats b{display:block;font-size:21px}.stats small{color:#bbb;font-size:12px}
+.cmp2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.cmp2 .stats{grid-template-columns:repeat(2,1fr)}
+#divider{position:absolute;left:50%;top:0;bottom:0;width:2px;background:rgba(255,255,255,.5)}
+#walkBar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;width:min(720px,calc(100% - 28px))}
+#prompt{background:rgba(18,16,20,.78);border-radius:12px;padding:9px 14px;text-align:center;line-height:1.5}
+#prompt kbd{background:#fff;color:#222;border-radius:5px;padding:1px 6px;font-weight:800;font-family:inherit}
+#pad{position:absolute;left:16px;bottom:96px;display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(2,52px);gap:6px}
+#pad button{border-radius:14px;border:1px solid rgba(255,255,255,.25);background:rgba(18,16,20,.6);color:#fff;font-size:20px;touch-action:none}
+#loader{position:fixed;inset:0;z-index:60;background:rgba(10,8,12,.92);display:flex;align-items:center;justify-content:center;color:#fff;text-align:center;padding:20px}
+#loader .logo{font-size:56px;margin-bottom:14px;animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.45}}
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#333;color:#fff;padding:11px 18px;border-radius:12px;z-index:70;font-size:14px;max-width:90%;box-shadow:0 6px 24px rgba(0,0,0,.3)}
+#drop{position:fixed;inset:0;z-index:80;background:rgba(255,63,125,.28);border:4px dashed #fff;display:flex;align-items:center;justify-content:center;color:#fff;font-size:26px;font-weight:800;pointer-events:none}
+@media (max-width:640px){
+  .stats{grid-template-columns:repeat(2,1fr)}#scrPanel{width:170px;font-size:12px}.hud-top #hudTitle{display:none}
+  .poster{height:180px}h1{font-size:22px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="top"><div class="logo">SJ✦</div><div class="cin">시네마 IMAX관</div><span class="demo">실습용 가상 극장</span></header>
+  <nav class="steps" id="steps" hidden></nav>
+  <main id="view"></main>
+</div>
+<canvas id="gl" hidden></canvas>
+<div id="hud" hidden>
+  <div class="hud-top"><span class="logo">SJ✦</span><span id="hudTitle"></span><span class="badge" id="backend"></span></div>
+  <div id="scrPanel" class="panel">
+    <b>스크린에 직접 틀기</b>
+    <button class="hb" data-act="pick-file">이미지·영상 올리기</button>
+    <div class="row" style="gap:6px"><button class="hb" id="btnSound" data-act="sound" disabled style="flex:1">소리 켜기</button><button class="hb" id="btnReset" data-act="scr-reset" disabled style="flex:1">원래 화면</button></div>
+    <small id="scrInfo">파일을 화면에 끌어다 놓아도 돼요. 처음엔 소리가 꺼져 있어요.</small>
+  </div>
+  <div id="divider" hidden></div>
+  <div id="statPanel" class="panel" hidden></div>
+  <div id="pad" hidden><span></span><button data-key="KeyW">▲</button><span></span><button data-key="KeyA">◀</button><button data-key="KeyS">▼</button><button data-key="KeyD">▶</button></div>
+  <div id="walkBar" hidden><div id="prompt"></div><div class="row" id="walkBtns" style="justify-content:center"></div></div>
+</div>
+<div id="loader" hidden><div><div class="logo">SJ✦</div><p id="loaderMsg">상영관을 짓는 중이에요…</p></div></div>
+<div id="drop" hidden>여기에 놓으면 스크린에 틀어요</div>
+<div id="toast" hidden></div>
+<input type="file" id="file" accept="image/*,video/*" hidden>
+
+<script type="module">
+/* =====================================================================
+   SJ 시네마 IMAX관 — 실습용 가상 극장 (실제 극장과 관계없음)
+   ===================================================================== */
+const $=(s,r=document)=>r.querySelector(s);
+const won=n=>n.toLocaleString('ko-KR')+'원';
+const PINK='#FF3F7D', DEEP='#D91C67';
+
+/* ---------- 상영관 치수 (예매 지도와 3D가 같이 쓴다) ---------- */
+const SCREEN_W=31, SCREEN_H=22.4, SCREEN_Y0=1.0, SCREEN_CY=SCREEN_Y0+SCREEN_H/2;
+const HALF_W=16.5, DEPTH=31.5, CEIL=25.5;
+const ROWS='ABCDEFGHIJKLMNOP'.split('');
+const COUNTS=[30,32,34,36,38,40,40,42,42,42,42,42,42,42,40,40];           // 합계 624
+const RISE=[0,.08,.08,.10,.12,.16,.22,.28,.34,.40,.44,.48,.50,.52,.54,.54]; // 앞은 완만, 뒤는 가파름
+const Z0=10, PITCH=1.25, WALK=0.63, SEAT_W=0.62, AISLE_HALF=0.8, TREAD=0.31, SIDE_X=15.2;
+const H=[];RISE.reduce((a,r,i)=>(H[i]=+(a+r).toFixed(3),H[i]),0);
+const NSTEP=RISE.map(r=>Math.max(1,Math.ceil(r/0.19-1e-9)));
+const rowZ=i=>Z0+i*PITCH, edgeX=r=>AISLE_HALF+COUNTS[r]/2*SEAT_W;
+const SEATS=[];
+ROWS.forEach((L,r)=>{const n=COUNTS[r],half=n/2;for(let j=0;j<n;j++){
+  const x=j<half?-AISLE_HALF-(half-j-.5)*SEAT_W:AISLE_HALF+(j-half+.5)*SEAT_W;
+  SEATS.push({id:SEATS.length,r,j,n:j+1,label:`${L}열 ${j+1}번`,short:`${L}${j+1}`,x:+x.toFixed(3),y:H[r],z:rowZ(r)+0.93});}});
+const seatEye=s=>({x:s.x,y:s.y+1.2,z:rowZ(s.r)+0.9});
+function floorY(x,z){ // 바닥 높이(통로 계단 포함)
+  if(z<rowZ(1)-(NSTEP[1]-1)*TREAD) return 0;
+  const i=Math.max(0,Math.min(15,Math.floor((z-Z0)/PITCH)));let y=H[i];
+  if(i<15){const ax=Math.abs(x);if(ax<AISLE_HALF||ax>edgeX(i)+.02){const n=NSTEP[i+1];for(let k=n-1;k>=1;k--)if(z>=rowZ(i+1)-k*TREAD)y=H[i+1]-k*RISE[i+1]/n;}}
+  return y;
+}
+/* 좌석 숫자 4개: 거리, 올려다보는 각도, 시야 비율, 앞사람이 가리는 비율 */
+const statCache=new Map();
+function seatStats(s){
+  if(statCache.has(s.id))return statCache.get(s.id);
+  const e=seatEye(s),deg=180/Math.PI;
+  const dist=Math.hypot(e.x,SCREEN_CY-e.y,e.z);
+  const elev=Math.atan2(SCREEN_CY-e.y,Math.hypot(e.x,e.z))*deg;
+  const ang=(a,b)=>{const ax=a[0]-e.x,ay=a[1]-e.y,az=a[2]-e.z,bx=b[0]-e.x,by=b[1]-e.y,bz=b[2]-e.z;
+    return Math.acos((ax*bx+ay*by+az*bz)/(Math.hypot(ax,ay,az)*Math.hypot(bx,by,bz)))*deg;};
+  const hA=ang([-SCREEN_W/2,SCREEN_CY,0],[SCREEN_W/2,SCREEN_CY,0]);
+  const vA=ang([0,SCREEN_Y0,0],[0,SCREEN_Y0+SCREEN_H,0]);
+  const fill=Math.min(1,hA*vA/(120*90));           // 정면 시야 가로 120° × 세로 90° 기준
+  // 앞 4줄이 꽉 찼다고 보고, 눈에서 스크린으로 쏜 선이 머리·어깨에 걸리는 비율
+  const sph=[];
+  for(let r=s.r-1;r>=Math.max(0,s.r-4);r--)for(const o of SEATS){if(o.r!==r)continue;const oe=seatEye(o);
+    sph.push([o.x,o.y+1.21,oe.z,.12*.12],[o.x-.17,o.y+.98,oe.z+.02,.11*.11],[o.x+.17,o.y+.98,oe.z+.02,.11*.11]);}
+  let hit=0;const NX=48,NY=34;
+  for(let iy=0;iy<NY;iy++)for(let ix=0;ix<NX;ix++){
+    const dx=-SCREEN_W/2+(ix+.5)/NX*SCREEN_W-e.x,dy=SCREEN_Y0+(iy+.5)/NY*SCREEN_H-e.y,dz=-e.z,dd=dx*dx+dy*dy+dz*dz;
+    for(const c of sph){const cx=c[0]-e.x,cy=c[1]-e.y,cz=c[2]-e.z,t=(cx*dx+cy*dy+cz*dz)/dd;if(t<=0||t>=1)continue;
+      const px=cx-t*dx,py=cy-t*dy,pz=cz-t*dz;if(px*px+py*py+pz*pz<c[3]){hit++;break;}}
+  }
+  const st={dist,elev,hA,vA,fill,occ:hit/(NX*NY)};statCache.set(s.id,st);return st;
+}
+
+/* ---------- 예매 데이터 ---------- */
+const MOVIES=[
+ {id:'m1',title:'별빛 항해자',genre:'SF 어드벤처',rating:'12',min:148,c:['#16215e','#4f7bff','#a9d8ff'],tag:'우주 끝에서 온 신호 하나'},
+ {id:'m2',title:'마지막 레시피',genre:'드라마',rating:'ALL',min:112,c:['#7a3b12','#e8913a','#ffe2a8'],tag:'할머니가 남긴 공책 한 권'},
+ {id:'m3',title:'도깨비 우체국',genre:'판타지 애니메이션',rating:'ALL',min:97,c:['#0f5c4a','#2fbf8f','#d9ffe9'],tag:'밤에만 문을 여는 우체국'},
+ {id:'m4',title:'밤의 설계자',genre:'범죄 스릴러',rating:'19',min:131,c:['#141418','#8b1e2d','#f2c9a0'],tag:'완벽한 도면, 단 하나의 오차'}];
+const RATE_TXT={ALL:'전체 관람가',12:'12세 이상 관람가',15:'15세 이상 관람가',19:'청소년 관람불가'};
+const RATE_BADGE={ALL:'ALL',12:'12',15:'15',19:'19'};
+const TIMES=['10:10','13:30','16:50','20:20'];
+const PRICE={adult:19000,teen:15000,senior:10000}, KIND={adult:'일반',teen:'청소년',senior:'우대'};
+const MAX_PEOPLE=8;
+const SALT=Math.random().toString(36).slice(2);
+function rng(str){let h=1779033703^str.length;for(let i=0;i<str.length;i++){h=Math.imul(h^str.charCodeAt(i),3432918353);h=h<<13|h>>>19;}
+  return()=>{h=Math.imul(h^h>>>16,2246822507);h=Math.imul(h^h>>>13,3266489909);return((h^=h>>>16)>>>0)/4294967296;};}
+const DAYS=[0,1,2].map(d=>{const t=new Date();t.setHours(0,0,0,0);t.setDate(t.getDate()+d);return t;});
+const dayLabel=(d,i)=>`${d.getMonth()+1}.${d.getDate()} (${'일월화수목금토'[d.getDay()]})${i===0?' 오늘':''}`;
+function makeSold(key,remaining){ // 가운데·중간 뒤쪽부터 잘 팔리게
+  const r=rng(key+SALT),n=SEATS.length-remaining;
+  const sc=SEATS.map(s=>{const cx=1-Math.abs(s.x)/14,cr=1-Math.abs(s.r-9.5)/10;return[s.id,Math.pow(r(),1.6)/(0.25+cx*cr)];});
+  sc.sort((a,b)=>a[1]-b[1]);return new Set(sc.slice(0,n).map(a=>a[0]));
+}
+const SHOWS={};
+for(const m of MOVIES){const r=rng(m.id+SALT),list=[];const so=new Set([4+Math.floor(r()*8)]);if(r()<.5)so.add(Math.floor(r()*12));
+  for(let d=0;d<3;d++)for(let k=0;k<4;k++){const idx=d*4+k,[hh,mm]=TIMES[k].split(':').map(Number),start=new Date(DAYS[d]);start.setHours(hh,mm);
+    const remaining=so.has(idx)?0:24+Math.floor(r()*470);
+    list.push({key:`${m.id}-${d}-${k}`,d,k,time:TIMES[k],start,remaining,_sold:null,get sold(){return this._sold||(this._sold=makeSold(this.key,this.remaining));}});}
+  SHOWS[m.id]=list;}
+const TOUR_SHOW={key:'tour',remaining:270,_sold:null,get sold(){return this._sold||(this._sold=makeSold('tour',270));}};
+
+/* ---------- 예매 상태와 화면 ---------- */
+const S={step:'home',movie:null,day:0,show:null,cnt:{adult:0,teen:0,senior:0},picked:[],cmpA:null,booked:null};
+const total=()=>S.cnt.adult+S.cnt.teen+S.cnt.senior;
+const price=()=>Object.keys(PRICE).reduce((a,k)=>a+PRICE[k]*S.cnt[k],0);
+const STEP_NAMES=[['movie','1 영화'],['time','2 날짜·회차'],['people','3 인원'],['seat','4 좌석'],['pay','5 결제'],['ticket','6 입장']];
+function toast(msg,ms=2600){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,ms);}
+function go(step){S.step=step;render();window.scrollTo(0,0);}
+function render(){
+  const v=$('#view'),st=$('#steps');
+  const idx=STEP_NAMES.findIndex(s=>s[0]===S.step);
+  st.hidden=idx<0;
+  if(idx>=0)st.innerHTML=STEP_NAMES.map((s,i)=>`<span class="${i===idx?'on':i<idx?'done':''}">${s[1]}</span>`).join('');
+  v.innerHTML=VIEWS[S.step]();
+  if(S.step==='ticket')drawQR();
+}
+const head=()=>S.movie?`<p class="lead"><b>${S.movie.title}</b>${S.show?` · ${dayLabel(DAYS[S.show.d],S.show.d)} ${S.show.time}`:''}${total()?` · ${Object.keys(KIND).filter(k=>S.cnt[k]).map(k=>`${KIND[k]} ${S.cnt[k]}`).join(', ')}`:''}</p>`:'';
+const VIEWS={
+ home:()=>`<section class="hero"><div class="logo">SJ✦</div><h1>SJ 시네마 IMAX관</h1>
+   <p class="lead">온라인 예매부터 좌석 시야 확인, 입장, 관람까지 한 번에 체험하는 가상 극장이에요.</p>
+   <div class="facts"><div><b>31 × 22.4 m</b><small>스크린 크기</small></div><div><b>A~P열 624석</b><small>가운데·양쪽 통로</small></div><div><b>계단식 객석</b><small>앞은 완만, 뒤는 가파르게</small></div></div>
+   <div class="row"><button class="btn" data-act="start">예매하기</button><button class="btn ghost" data-act="tour">상영관 둘러보기</button></div></section>
+   <p class="note">실제 극장·영화·가격과 관계없는 실습용 페이지예요. 결제는 일어나지 않고, 개인정보도 받지 않아요.<br>둘러보기: <b>W·A·S·D</b> 걷기 · <b>Shift</b> 달리기 · 드래그로 둘러보기 · 빈자리 앞에서 <b>E</b>로 앉기</p>`,
+ movie:()=>`<h2>영화를 골라 주세요</h2><div class="movies">${MOVIES.map(m=>`<button class="movie${S.movie===m?' on':''}" data-act="movie" data-id="${m.id}">
+   <div class="poster" style="background:linear-gradient(160deg,${m.c[0]},${m.c[1]} 70%,${m.c[2]})"><span class="star">✦</span><div class="t">${m.title}</div><div class="tg">${m.tag}</div></div>
+   <div class="minfo"><span class="rate r-${m.rating}" title="${RATE_TXT[m.rating]}">${RATE_BADGE[m.rating]}</span><span>${m.genre}</span><span>· ${m.min}분</span><span style="width:100%;font-size:12px;color:#999">${RATE_TXT[m.rating]}</span></div></button>`).join('')}</div>
+   <p class="note" style="margin-top:16px">영화 4편은 모두 지어낸 가상의 작품이에요.</p><div class="row" style="margin-top:8px"><button class="btn ghost" data-act="home">처음으로</button></div>`,
+ time:()=>{const now=new Date(),list=SHOWS[S.movie.id].filter(s=>s.d===S.day);
+   return `<h2>날짜와 회차를 골라 주세요</h2>${head()}<div class="card"><div class="days">${DAYS.map((d,i)=>`<button class="day${S.day===i?' on':''}" data-act="day" data-i="${i}">${dayLabel(d,i)}</button>`).join('')}</div>
+   <div class="times">${list.map(s=>{const out=s.remaining===0,end=s.start<now;return `<button class="time${S.show===s?' on':''}" data-act="show" data-key="${s.key}" ${out||end?'disabled':''}><b>${s.time}</b><small>${out?'매진':end?'상영 종료':`남은 좌석 ${s.remaining} / 624`}</small></button>`;}).join('')}</div></div>
+   <div class="row"><button class="btn ghost" data-act="go" data-to="movie">이전</button><button class="btn" data-act="go" data-to="people" ${S.show?'':'disabled'}>다음: 인원</button></div>`;},
+ people:()=>{const max=Math.min(MAX_PEOPLE,S.show.remaining),full=total()>=max,adult=S.movie.rating==='19';
+   return `<h2>몇 명이 보나요?</h2>${head()}<div class="card">${Object.keys(KIND).map(k=>{const off=k==='teen'&&adult;return `<div class="cnt"><div class="nm"><b>${KIND[k]}</b><small>${won(PRICE[k])}${off?' · 청소년 관람불가 영화라 고를 수 없어요':''}</small></div>
+     <button data-act="cnt" data-k="${k}" data-d="-1" ${S.cnt[k]<=0?'disabled':''} aria-label="${KIND[k]} 줄이기">−</button><span class="n">${S.cnt[k]}</span><button data-act="cnt" data-k="${k}" data-d="1" ${full||off?'disabled':''} aria-label="${KIND[k]} 늘리기">+</button></div>`;}).join('')}
+   <div class="sum"><span class="note">남은 좌석 ${S.show.remaining}석 · 한 번에 최대 ${max}명까지 고를 수 있어요.<br>가격은 예시예요.</span><span class="total">${total()}명 · ${won(price())}</span></div></div>
+   <div class="row"><button class="btn ghost" data-act="go" data-to="time">이전</button><button class="btn" data-act="go" data-to="seat" ${total()?'':'disabled'}>다음: 좌석</button></div>`;},
+ seat:()=>{const s=Math.max(13,Math.min(28,(Math.min(innerWidth,1040)-48)/30.6)),W=30.6*s,rh=s*1.08,sz=Math.max(9,s*.5);
+   let h=`<div class="map" style="width:${W}px;height:${48+rh*16+6}px"><div class="scr">SCREEN</div>`;
+   for(const st of SEATS){const sold=S.show.sold.has(st.id);
+     h+=`<button class="seat${sold?' sold':S.picked.includes(st.id)?' pk':S.cmpA===st.id?' cmp':''}" data-seat="${st.id}" ${sold?'disabled':''} title="${st.label}${sold?' (팔린 자리)':''}" aria-label="${st.label}${sold?' 팔린 자리':''}" style="left:${(st.x+15.3)*s-sz/2}px;top:${48+st.r*rh}px;width:${sz}px;height:${sz}px"></button>`;}
+   ROWS.forEach((L,r)=>{const y=48+r*rh+sz/2-7;h+=`<span class="rl" style="left:${(15.3-edgeX(r)-.9)*s-7}px;top:${y}px">${L}</span><span class="rl" style="left:${(15.3+edgeX(r)+.9)*s-7}px;top:${y}px">${L}</span>`;});
+   h+='</div>';const need=total();
+   return `<h2>좌석을 골라 주세요</h2>${head()}
+   ${S.cmpA!=null?`<div class="banner"><span><b>${SEATS[S.cmpA].label}</b>과 나란히 비교할 좌석을 눌러 주세요.</span><button class="btn sm ghost" data-act="cmp-cancel">비교 취소</button></div>`:''}
+   <div class="card"><div class="mapwrap">${h}</div>
+   <div class="legend"><span><i style="background:var(--soft2)"></i>고를 수 있음</span><span><i style="background:#d9d5d7"></i>팔린 자리</span><span><i style="background:var(--deep)"></i>내가 고른 자리</span><span>가운데 빈 줄과 양옆이 통로예요</span></div>
+   <p class="note" style="margin:0 0 10px">좌석을 누르면 그 자리에서 본 3D 시야가 열려요. 거기서 좌석을 고르거나 다른 좌석과 나란히 비교할 수 있어요.</p>
+   <div class="sum"><div class="chips">${S.picked.length?S.picked.map(id=>`<button class="chip" data-act="unpick" data-id="${id}" title="빼기">${SEATS[id].label} ✕</button>`).join(''):'<span class="note">아직 고른 좌석이 없어요</span>'}</div><b>${S.picked.length} / ${need}석</b></div></div>
+   <div class="row"><button class="btn ghost" data-act="go" data-to="people">이전</button><button class="btn" data-act="go" data-to="pay" ${S.picked.length===need?'':'disabled'}>다음: 결제</button></div>`;},
+ pay:()=>`<h2>결제</h2>${head()}<div class="card"><table class="pay">
+   <tr><td>영화</td><td>${S.movie.title} (${RATE_TXT[S.movie.rating]})</td></tr><tr><td>일시</td><td>${dayLabel(DAYS[S.show.d],S.show.d)} ${S.show.time}</td></tr>
+   <tr><td>상영관</td><td>SJ 시네마 IMAX관</td></tr><tr><td>좌석</td><td>${S.picked.map(id=>SEATS[id].label).join(', ')}</td></tr>
+   ${Object.keys(KIND).filter(k=>S.cnt[k]).map(k=>`<tr><td>${KIND[k]} ${S.cnt[k]}명</td><td>${won(PRICE[k]*S.cnt[k])}</td></tr>`).join('')}
+   <tr><td><b>합계 (예시 가격)</b></td><td class="total">${won(price())}</td></tr></table>
+   <p class="note">가짜 결제예요. 카드번호 같은 정보는 받지 않고, 실제로 돈이 나가지 않아요. 가격은 예시입니다.</p></div>
+   <div class="row"><button class="btn ghost" data-act="go" data-to="seat">이전</button><button class="btn" data-act="pay" id="payBtn">${won(price())} 결제하기 (가짜 결제)</button></div>`,
+ ticket:()=>{const b=S.booked;return `<div class="center"><h2>예매가 끝났어요</h2><div class="ticket"><div class="th"><span class="logo">SJ✦</span><span style="font-weight:700">모바일 티켓</span></div>
+   <div class="tb" style="text-align:left"><div class="tt">${b.movie.title}</div><dl><dt>일시</dt><dd>${dayLabel(DAYS[b.show.d],b.show.d)} ${b.show.time}</dd><dt>상영관</dt><dd>SJ 시네마 IMAX관</dd>
+   <dt>좌석</dt><dd>${b.seats.map(id=>SEATS[id].label).join(', ')}</dd><dt>인원</dt><dd>${Object.keys(KIND).filter(k=>b.cnt[k]).map(k=>`${KIND[k]} ${b.cnt[k]}`).join(', ')}</dd><dt>결제</dt><dd>${won(b.price)} (예시)</dd></dl>
+   <div class="cut"></div><div class="qr"><canvas id="qr" width="29" height="29"></canvas><div><b>${b.no}</b><div class="note">실습용 가상 티켓이에요.<br>실제 극장에서는 쓸 수 없어요.</div></div></div></div></div>
+   <div class="row"><button class="btn" data-act="enter">입장하기</button><button class="btn ghost" data-act="home">처음으로</button></div>
+   <p class="note" style="margin-top:14px">입구에서 내 자리까지 안내 점이 보이고, 「자동 걷기」를 누르면 알아서 걸어가요.</p></div>`;}
+};
+function drawQR(){const c=$('#qr');if(!c)return;const x=c.getContext('2d'),r=rng(S.booked.no),N=29;x.fillStyle='#fff';x.fillRect(0,0,N,N);x.fillStyle='#333';
+  for(let i=0;i<N;i++)for(let j=0;j<N;j++)if(r()<.48)x.fillRect(i,j,1,1);
+  for(const[a,b]of[[0,0],[N-7,0],[0,N-7]]){x.fillStyle='#fff';x.fillRect(a-1,b-1,9,9);x.fillStyle='#333';x.fillRect(a,b,7,7);x.fillStyle='#fff';x.fillRect(a+1,b+1,5,5);x.fillStyle=DEEP;x.fillRect(a+2,b+2,3,3);}}
+
+document.addEventListener('click',async ev=>{
+  const seatBtn=ev.target.closest('[data-seat]');
+  if(seatBtn&&!seatBtn.disabled){const id=+seatBtn.dataset.seat;
+    if(S.cmpA!=null&&S.cmpA!==id)return openCompare(S.cmpA,id);
+    return openPreview(id);}
+  const b=ev.target.closest('[data-act]');if(!b||b.disabled)return;const a=b.dataset.act;
+  if(a==='start'){Object.assign(S,{movie:null,show:null,day:0,cnt:{adult:0,teen:0,senior:0},picked:[],cmpA:null});go('movie');}
+  else if(a==='home')go('home');
+  else if(a==='go')go(b.dataset.to);
+  else if(a==='movie'){const m=MOVIES.find(m=>m.id===b.dataset.id);if(S.movie!==m){S.movie=m;S.show=null;S.picked=[];S.cnt={adult:0,teen:0,senior:0};}go('time');}
+  else if(a==='day'){S.day=+b.dataset.i;render();}
+  else if(a==='show'){const s=SHOWS[S.movie.id].find(s=>s.key===b.dataset.key);if(S.show!==s){S.show=s;S.picked=[];S.cnt={adult:0,teen:0,senior:0};}render();}
+  else if(a==='cnt'){const k=b.dataset.k,d=+b.dataset.d,max=Math.min(MAX_PEOPLE,S.show.remaining);
+    if(d>0&&total()>=max)return toast(`남은 좌석(${S.show.remaining}석)보다 많이 고를 수 없어요`);
+    S.cnt[k]=Math.max(0,S.cnt[k]+d);while(S.picked.length>total())S.picked.pop();render();}
+  else if(a==='unpick'){S.picked=S.picked.filter(i=>i!==+b.dataset.id);render();}
+  else if(a==='cmp-cancel'){S.cmpA=null;render();}
+  else if(a==='pay'){b.disabled=true;b.textContent='결제하는 척하는 중…';setTimeout(()=>{const r=rng('no'+Date.now());const part=()=>Math.floor(r()*9000+1000);
+    S.booked={movie:S.movie,show:S.show,seats:[...S.picked].sort((x,y)=>x-y),cnt:{...S.cnt},price:price(),no:`SJ-${part()}-${part()}`};go('ticket');},900);}
+  else if(a==='enter')startWalk(true);
+  else if(a==='tour')startWalk(false);
+  else if(a==='pick-file')$('#file').click();
+  else if(a==='sound')E.toggleSound&&E.toggleSound();
+  else if(a==='scr-reset')E.resetScreen&&E.resetScreen();
+  else if(a==='toggle-pick')togglePick(+b.dataset.id);
+  else if(a==='to-map')backToMap();
+  else if(a==='cmp-start'){S.cmpA=+b.dataset.id;backToMap();toast('비교할 두 번째 좌석을 눌러 주세요');}
+  else if(a==='sit')E.trySit();
+  else if(a==='stand')E.stand();
+  else if(a==='auto')E.toggleAuto();
+  else if(a==='exit')leave3D();
+});
+function togglePick(id){
+  if(S.picked.includes(id))S.picked=S.picked.filter(i=>i!==id);
+  else if(S.picked.length>=total())return toast(`인원수(${total()}명)만큼 이미 골랐어요. 다른 좌석을 빼고 다시 골라 주세요`);
+  else S.picked.push(id);
+  refreshStatPanel();
+}
+
+/* ---------- 3D 화면과 예매 화면 오가기 ---------- */
+const UI={mode:'ui',pv:null,cmp:null};
+function show3D(on){$('#app').hidden=on;$('#gl').hidden=!on;$('#hud').hidden=!on;document.body.style.overflow=on?'hidden':'';}
+async function ensure3D(){
+  $('#loader').hidden=false;$('#loaderMsg').textContent='상영관을 짓는 중이에요…';
+  try{await init3D();$('#loader').hidden=true;return true;}
+  catch(err){console.error(err);$('#loaderMsg').innerHTML='3D 상영관을 불러오지 못했어요.<br><small>인터넷 연결을 확인하고 새로고침해 주세요. ('+String(err.message||err).slice(0,120)+')</small><br><br><button class="btn" onclick="document.getElementById(\'loader\').hidden=true">닫기</button>';return false;}
+}
+const statTiles=st=>`<div class="stats"><div><b>${st.dist.toFixed(1)} m</b><small>스크린까지 거리</small></div><div><b>${st.elev.toFixed(1)}°</b><small>올려다보는 각도</small></div>
+  <div><b>${(st.fill*100).toFixed(0)}%</b><small>시야에서 스크린 비율</small></div><div><b>${(st.occ*100).toFixed(1)}%</b><small>앞사람이 가리는 비율</small></div></div>`;
+const pickBtn=id=>`<button class="hb pk" data-act="toggle-pick" data-id="${id}">${S.picked.includes(id)?`${SEATS[id].short} 선택 취소`:`${SEATS[id].short} 이 좌석 선택`}</button>`;
+function refreshStatPanel(){
+  const p=$('#statPanel');
+  if(UI.mode==='preview'){const s=SEATS[UI.pv];
+    p.innerHTML=`<h3>${s.label}에서 본 화면 <small style="font-weight:400;color:#bbb">· 고른 좌석 ${S.picked.length}/${total()}</small></h3>${statTiles(seatStats(s))}
+    <div class="row">${pickBtn(s.id)}<button class="hb" data-act="cmp-start" data-id="${s.id}">다른 좌석과 비교</button><button class="hb" data-act="to-map">지도로 돌아가기</button></div>
+    <small style="color:#bbb;display:block;margin-top:8px">드래그해서 둘러보세요. 시야 비율은 정면 시야(가로 120°×세로 90°) 기준, 가림 비율은 앞 4줄이 꽉 찼다고 본 값이에요.</small>`;}
+  else if(UI.mode==='compare'){const[a,b]=UI.cmp.map(i=>SEATS[i]);
+    p.innerHTML=`<div class="cmp2">${[a,b].map(s=>`<div><h3>${s.label}</h3>${statTiles(seatStats(s))}${pickBtn(s.id)}</div>`).join('')}</div>
+    <div class="row" style="margin-top:10px"><button class="hb" data-act="to-map">지도로 돌아가기</button><small style="color:#bbb">드래그하면 두 화면이 같이 돌아가요 · 고른 좌석 ${S.picked.length}/${total()}</small></div>`;}
+}
+async function openPreview(id){
+  if(!await ensure3D())return;UI.mode='preview';UI.pv=id;show3D(true);
+  $('#hudTitle').textContent='좌석 시야 미리보기';$('#statPanel').hidden=false;$('#walkBar').hidden=true;$('#divider').hidden=true;$('#pad').hidden=true;
+  refreshStatPanel();E.enterPreview(SEATS[id],S.show.sold,S.movie);
+}
+async function openCompare(a,b){
+  if(!await ensure3D())return;UI.mode='compare';UI.cmp=[a,b];S.cmpA=null;show3D(true);
+  $('#hudTitle').textContent='두 좌석 나란히 비교';$('#statPanel').hidden=false;$('#walkBar').hidden=true;$('#divider').hidden=false;$('#pad').hidden=true;
+  refreshStatPanel();E.enterCompare(SEATS[a],SEATS[b],S.show.sold,S.movie);
+}
+function backToMap(){E.pause&&E.pause();UI.mode='ui';show3D(false);go('seat');}
+async function startWalk(booked){
+  if(!await ensure3D())return;UI.mode='walk';UI.booked=booked;show3D(true);
+  $('#hudTitle').textContent=booked?`입장 · 내 자리 ${S.booked.seats.map(i=>SEATS[i].short).join(', ')}`:'상영관 둘러보기';
+  $('#statPanel').hidden=true;$('#walkBar').hidden=false;$('#divider').hidden=true;$('#pad').hidden=!matchMedia('(pointer:coarse)').matches;
+  E.enterWalk(booked?{sold:S.booked.show.sold,seats:S.booked.seats.map(i=>SEATS[i]),movie:S.booked.movie}:{sold:TOUR_SHOW.sold,seats:[],movie:MOVIES[0]});
+}
+function leave3D(){E.pause&&E.pause();const b=UI.mode==='walk'&&UI.booked;UI.mode='ui';show3D(false);go(b?'ticket':'home');}
+function setWalkHUD(html,btns){$('#prompt').innerHTML=html;$('#walkBtns').innerHTML=btns;}
+
+/* ---------- 파일 올리기 · 끌어다 놓기 ---------- */
+let pendingFile=null;
+function giveFile(f){if(!f)return;
+  if(!/^(image|video)\//.test(f.type)&&!/\.(png|jpe?g|gif|webp|avif|mp4|webm|mov|m4v|ogv)$/i.test(f.name))return toast('이미지나 영상 파일만 스크린에 틀 수 있어요');
+  if(E.setUserFile)E.setUserFile(f);else{pendingFile=f;init3D().catch(()=>{});}
+  if(UI.mode==='ui')toast('스크린에 올렸어요. 상영관에 들어가면 보여요');}
+$('#file').addEventListener('change',e=>{giveFile(e.target.files[0]);e.target.value='';});
+let dragN=0;
+addEventListener('dragenter',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files')){dragN++;$('#drop').hidden=false;}});
+addEventListener('dragleave',()=>{if(--dragN<=0){dragN=0;$('#drop').hidden=true;}});
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{e.preventDefault();dragN=0;$('#drop').hidden=true;giveFile(e.dataTransfer.files[0]);});
+
+/* =====================================================================
+   3D 엔진 (three.js WebGPU → 안 되면 WebGL / Rapier 물리)
+   ===================================================================== */
+const E={};let enginePromise=null;
+function init3D(){return enginePromise||(enginePromise=buildEngine().catch(e=>{enginePromise=null;throw e;}));}
+async function buildEngine(){
+  const [THREE,TSL,RM]=await Promise.all([import('three'),import('three/tsl'),import('@dimforge/rapier3d-compat')]);
+  let bloomFn=null;try{bloomFn=(await import('three/addons/tsl/display/BloomNode.js')).bloom;}catch(e){console.warn('bloom을 불러오지 못해 기본 화면으로 그려요',e);}
+  const RAPIER=RM.default||RM;await RAPIER.init();
+
+  /* ----- 렌더러: WebGPU 먼저, 실패하면 WebGL ----- */
+  const forceWebGL=/[?&]webgl\b/i.test(location.search);
+  let canvas=$('#gl'),renderer;
+  async function mk(force){const r=new THREE.WebGPURenderer({canvas,antialias:true,forceWebGL:force});await r.init();return r;}
+  try{renderer=await mk(forceWebGL);}
+  catch(err){console.warn('WebGPU 시작 실패, WebGL로 바꿔요',err);const c=canvas.cloneNode(false);canvas.replaceWith(c);canvas=c;renderer=await mk(true);}
+  const isGPU=renderer.backend&&renderer.backend.isWebGPUBackend===true;
+  E.backend=isGPU?'WebGPU':'WebGL';$('#backend').textContent=E.backend+(forceWebGL?' (강제)':'');
+  renderer.toneMapping=THREE.NeutralToneMapping;renderer.toneMappingExposure=1.05;
+  const scene=new THREE.Scene();scene.background=new THREE.Color(0x020203);
+  const camera=new THREE.PerspectiveCamera(68,1,0.06,140);camera.rotation.order='YXZ';
+  const cmpCams=[0,1].map(()=>{const c=new THREE.PerspectiveCamera(68,1,0.06,140);c.rotation.order='YXZ';return c;});
+
+  /* ----- 질감(캔버스로 직접 그림) ----- */
+  function cv(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);return c;}
+  function tex(c,tile){const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(1/tile,1/tile);t.anisotropy=4;return t;}
+  const noise=(x,w,h,n,a)=>{for(let i=0;i<n;i++){const v=Math.random();x.fillStyle=`rgba(${v>.5?255:0},${v>.5?255:0},${v>.5?255:0},${a*Math.random()})`;x.fillRect(Math.random()*w,Math.random()*h,1.5,1.5);}};
+  const carpetC=cv(256,256,(x,w,h)=>{x.fillStyle='#1c1b22';x.fillRect(0,0,w,h);noise(x,w,h,26000,.16);
+    x.strokeStyle='rgba(120,110,135,.20)';x.lineWidth=2;for(let i=-1;i<5;i++)for(let j=-1;j<5;j++){const cx=i*64+(j%2?32:0),cy=j*64;x.beginPath();x.moveTo(cx,cy-14);x.lineTo(cx+14,cy);x.lineTo(cx,cy+14);x.lineTo(cx-14,cy);x.closePath();x.stroke();}
+    x.fillStyle='rgba(90,70,84,.25)';for(let i=0;i<80;i++)x.fillRect(Math.random()*w,Math.random()*h,3,1);});
+  const fabricC=cv(128,128,(x,w,h)=>{x.fillStyle='#2b2a31';x.fillRect(0,0,w,h);for(let j=0;j<h;j+=4)for(let i=0;i<w;i+=4){x.fillStyle=((i+j)/4)%2?'rgba(255,255,255,.07)':'rgba(0,0,0,.20)';x.fillRect(i,j,3,3);}noise(x,w,h,5000,.12);});
+  const wallC=cv(256,256,(x,w,h)=>{x.fillStyle='#17161c';x.fillRect(0,0,w,h);noise(x,w,h,16000,.10);x.fillStyle='rgba(0,0,0,.55)';x.fillRect(0,0,3,h);x.fillRect(0,0,w,3);x.fillStyle='rgba(255,255,255,.04)';x.fillRect(3,3,2,h);});
+  const carpetT=tex(carpetC,1.4),wallT=tex(wallC,2.4),fabricT=tex(fabricC,1);fabricT.repeat.set(3,3);
+  const mCarpet=new THREE.MeshStandardMaterial({map:carpetT,bumpMap:carpetT,bumpScale:1.2,roughness:.96,metalness:0});
+  const mWall=new THREE.MeshStandardMaterial({map:wallT,bumpMap:wallT,bumpScale:.8,roughness:.92,metalness:0});
+  const mFoyer=new THREE.MeshStandardMaterial({map:wallT,color:0xd9c2c9,roughness:.85});
+  const mFabric=new THREE.MeshStandardMaterial({map:fabricT,bumpMap:fabricT,bumpScale:1.5,roughness:.98,color:0xb9b6c4});
+  const mPlastic=new THREE.MeshStandardMaterial({color:0x0b0b0d,roughness:.45,metalness:.1});
+  const hdr=(hex,k)=>new THREE.Color(hex).multiplyScalar(k);
+  const mLED=new THREE.MeshBasicMaterial({color:hdr(PINK,1.9)});
+  const mPlate=new THREE.MeshBasicMaterial({color:hdr(PINK,.42)});
+
+  /* ----- 상자를 모아 한 덩어리로 만드는 도구 ----- */
+  class Quads{constructor(){this.p=[];this.n=[];this.u=[];this.i=[];}
+    quad(a,b,c,d){const k=this.p.length/3,ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=d[0]-a[0],vy=d[1]-a[1],vz=d[2]-a[2];
+      let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;const ul=Math.hypot(ux,uy,uz),vl=Math.hypot(vx,vy,vz);
+      for(const q of[a,b,c,d]){this.p.push(q[0],q[1],q[2]);this.n.push(nx,ny,nz);}this.u.push(0,0,ul,0,ul,vl,0,vl);this.i.push(k,k+1,k+2,k,k+2,k+3);}
+    box(x0,x1,y0,y1,z0,z1,f){
+      if(f.includes('t'))this.quad([x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0]);
+      if(f.includes('B'))this.quad([x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1]);
+      if(f.includes('f'))this.quad([x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0]);
+      if(f.includes('b'))this.quad([x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]);
+      if(f.includes('l'))this.quad([x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0]);
+      if(f.includes('r'))this.quad([x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1]);}
+    mesh(mat){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(this.p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(this.n,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(this.u,2));g.setIndex(this.i);const m=new THREE.Mesh(g,mat);scene.add(m);return m;}}
+  const qC=new Quads(),qW=new Quads(),qF=new Quads();
+
+  /* ----- 물리 세계 ----- */
+  const world=new RAPIER.World({x:0,y:-9.81,z:0});
+  const solid=(x0,x1,y0,y1,z0,z1)=>world.createCollider(RAPIER.ColliderDesc.cuboid((x1-x0)/2,(y1-y0)/2,(z1-z0)/2).setTranslation((x0+x1)/2,(y0+y1)/2,(z0+z1)/2));
+  const W=HALF_W,FX0=-22.5,FZ0=2,FZ1=8.5,FH=3.4,DZ0=4,DZ1=6.5,DH=2.6,WT=0.4;
+
+  // 바닥과 계단식 단
+  qC.box(-W,W,-.3,0,0,rowZ(1),'t');solid(-24,W+1,-1,0,-1,DEPTH+1);
+  qC.box(FX0,-W,-.3,0,FZ0,FZ1,'t');
+  const leds=[];
+  for(let i=1;i<16;i++){const z0=rowZ(i),z1=i===15?DEPTH:rowZ(i+1);
+    qC.box(-W,W,H[i-1],H[i],z0,z1,'tf');solid(-W,W,0,H[i],z0,DEPTH);
+    const n=NSTEP[i],e=edgeX(i-1)+.02;
+    for(const[xa,xb]of[[-AISLE_HALF,AISLE_HALF],[e,W],[-W,-e]]){
+      for(let k=n-1;k>=1;k--){const top=H[i]-k*RISE[i]/n,zs=z0-k*TREAD;qC.box(xa,xb,H[i-1],top,zs,z0,'tflr');solid(xa,xb,H[i-1],top,zs,z0);}
+      for(let k=0;k<n;k++)leds.push([xa+.12,xb-.12,H[i]-k*RISE[i]/n,z0-k*TREAD]);}}
+  // 벽·천장 (왼쪽 벽에는 입구 문)
+  qW.box(-W-WT,-W,0,CEIL,0,DZ0,'rbl');qW.box(-W-WT,-W,0,CEIL,DZ1,DEPTH,'rfl');qW.box(-W-WT,-W,DH,CEIL,DZ0,DZ1,'rlB');
+  solid(-W-WT,-W,0,CEIL,-1,DZ0);solid(-W-WT,-W,0,CEIL,DZ1,DEPTH+1);solid(-W-WT,-W,DH,CEIL,DZ0,DZ1);
+  qW.box(W,W+WT,0,CEIL,0,DEPTH,'l');solid(W,W+WT,0,CEIL,-1,DEPTH+1);
+  qW.box(-W,W,0,CEIL,DEPTH,DEPTH+WT,'f');solid(-W,W,0,CEIL,DEPTH,DEPTH+WT);
+  qW.box(-W,W,0,CEIL,-WT,0,'b');solid(-W,W,0,CEIL,-WT,0);
+  qW.box(-W,W,CEIL,CEIL+WT,0,DEPTH,'B');
+  // 입구 로비
+  qF.box(FX0-WT,FX0,0,FH,FZ0,FZ1,'r');solid(FX0-WT,FX0,0,FH,FZ0-1,FZ1+1);
+  qF.box(FX0,-W-WT,0,FH,FZ0-WT,FZ0,'b');solid(FX0,-W,0,FH,FZ0-WT,FZ0);
+  qF.box(FX0,-W-WT,0,FH,FZ1,FZ1+WT,'f');solid(FX0,-W,0,FH,FZ1,FZ1+WT);
+  qF.box(FX0,-W-WT,FH,FH+WT,FZ0,FZ1,'B');
+  qC.mesh(mCarpet);qW.mesh(mWall);qF.mesh(mFoyer);
+
+  /* ----- 좌석 624석 (인스턴스) ----- */
+  const N=SEATS.length,dm=new THREE.Object3D();
+  const inst=(geo,mat,count)=>{const m=new THREE.InstancedMesh(geo,mat,count);m.frustumCulled=false;scene.add(m);return m;};
+  const put=(m,i,x,y,z,rx=0,sx=1,sy=1,sz=1)=>{dm.position.set(x,y,z);dm.rotation.set(rx,0,0);dm.scale.set(sx,sy,sz);dm.updateMatrix();m.setMatrixAt(i,dm.matrix);};
+  const iCush=inst(new THREE.BoxGeometry(.52,.15,.48),mFabric,N),iBase=inst(new THREE.BoxGeometry(.44,.34,.36),mPlastic,N),
+        iBack=inst(new THREE.BoxGeometry(.54,.62,.11),mFabric,N),iArm=inst(new THREE.BoxGeometry(.065,.62,.42),mPlastic,N+32),iPlate=inst(new THREE.BoxGeometry(.06,.022,.012),mPlate,N);
+  let armK=0;
+  SEATS.forEach((s,i)=>{put(iCush,i,s.x,s.y+.43,s.z-.07);put(iBase,i,s.x,s.y+.18,s.z-.02);put(iBack,i,s.x,s.y+.73,s.z+.235,.14);
+    put(iPlate,i,s.x,s.y+.97,s.z+.335,.14);put(iArm,armK++,s.x-SEAT_W/2,s.y+.31,s.z-.02);
+    const last=s.j===COUNTS[s.r]/2-1||s.j===COUNTS[s.r]-1;if(last)put(iArm,armK++,s.x+SEAT_W/2,s.y+.31,s.z-.02);});
+  for(let r=0;r<16;r++){const e=edgeX(r),z0=rowZ(r)+WALK,z1=rowZ(r)+PITCH;solid(AISLE_HALF,e,H[r],H[r]+1.1,z0,z1);solid(-e,-AISLE_HALF,H[r],H[r]+1.1,z0,z1);}
+  // 열 이름 번호판(통로 쪽 끝자리마다, 은은한 핑크)
+  const plateGeo=new THREE.PlaneGeometry(.16,.16);
+  ROWS.forEach((L,r)=>{const t=new THREE.CanvasTexture(cv(64,64,(x)=>{x.fillStyle='#1a0810';x.fillRect(0,0,64,64);x.fillStyle=PINK;x.font='800 46px Arial,sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(L,32,35);}));t.colorSpace=THREE.SRGBColorSpace;
+    const mat=new THREE.MeshBasicMaterial({map:t,color:hdr('#ffffff',1.25)});
+    for(const x of[-edgeX(r),-AISLE_HALF,AISLE_HALF,edgeX(r)]){const m=new THREE.Mesh(plateGeo,mat);m.position.set(x,H[r]+.5,rowZ(r)+.715);m.rotation.y=Math.PI;scene.add(m);}});
+  // 계단 LED
+  const iLed=inst(new THREE.BoxGeometry(1,1,1),mLED,leds.length);leds.forEach((l,i)=>put(iLed,i,(l[0]+l[1])/2,l[2]-.018,l[3]-.008,0,l[1]-l[0],.022,.022));
+  // 관객
+  const iBody=inst(new THREE.CapsuleGeometry(.19,.32,4,10),new THREE.MeshStandardMaterial({roughness:.9}),N),iHead=inst(new THREE.SphereGeometry(.12,14,10),new THREE.MeshStandardMaterial({roughness:.75}),N);
+  {const cr=rng('people'),bc=[0x15171c,0x1c1a21,0x141b24,0x241c1c,0x1a2420,0x2a2e36,0x33291f,0x3a3d44],hc=[0x0d0b09,0x17110e,0x080808,0x20170f,0x100d0b,0x2e2924],col=new THREE.Color();
+   for(let i=0;i<N;i++){iBody.setColorAt(i,col.setHex(bc[Math.floor(cr()*bc.length)]));iHead.setColorAt(i,col.setHex(hc[Math.floor(cr()*hc.length)]));}}
+  function setOccupancy(set){let k=0;for(const id of set){const s=SEATS[id];put(iBody,k,s.x,s.y+.72,s.z+.02,0,1.18,1,1);put(iHead,k,s.x,s.y+1.21,s.z-.03);k++;}
+    iBody.count=iHead.count=k;iBody.instanceMatrix.needsUpdate=iHead.instanceMatrix.needsUpdate=true;E.occ=set;}
+
+  /* ----- 스크린, 로고, 간판 ----- */
+  const screenMat=new THREE.MeshBasicMaterial({color:0xffffff});
+  const matte=new THREE.Mesh(new THREE.PlaneGeometry(SCREEN_W,SCREEN_H),new THREE.MeshBasicMaterial({color:0x030303}));matte.position.set(0,SCREEN_CY,.03);scene.add(matte);
+  const screen=new THREE.Mesh(new THREE.PlaneGeometry(1,1),screenMat);screen.position.set(0,SCREEN_CY,.06);scene.add(screen);
+  const FONT='"Apple SD Gothic Neo","Malgun Gothic","Segoe UI Symbol","Apple Symbols","Noto Sans KR",Arial,sans-serif';
+  function textPlane(text,w,h,px,opt={}){const c=cv(opt.cw||1024,Math.round((opt.cw||1024)*h/w),(x,cw,ch)=>{if(opt.bg){x.fillStyle=opt.bg;x.fillRect(0,0,cw,ch);}x.font=`800 ${px}px ${FONT}`;x.textAlign='center';x.textBaseline='middle';x.shadowColor=PINK;x.shadowBlur=opt.glow||0;x.fillStyle=opt.color||PINK;x.fillText(text,cw/2,ch/2+px*.04);});
+    const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const mat=new THREE.MeshBasicMaterial({map:t,transparent:!opt.bg});const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),mat);scene.add(m);return m;}
+  const topLogo=textPlane('SJ✦',5.2,1.5,230,{glow:18});topLogo.position.set(0,SCREEN_Y0+SCREEN_H+1.05,.05);            // 스크린 위 벽
+  const sign=textPlane('SJ✦  IMAX관',2.3,.6,170,{bg:'#150a10',glow:26});sign.position.set(-W-WT-.012,3.0,(DZ0+DZ1)/2);sign.rotation.y=-Math.PI/2; // 입구 간판
+  sign.material.color=hdr('#ffffff',1.5);
+  const foyerLogo=textPlane('SJ✦ 시네마',3.4,.9,190,{bg:'#FFD6E4',color:DEEP});foyerLogo.position.set(FX0+.012,1.9,(FZ0+FZ1)/2);foyerLogo.rotation.y=Math.PI/2;
+  // 영사실 창과 빛줄기
+  const PROJ=new THREE.Vector3(0,16,DEPTH-.15);
+  const booth=new THREE.Mesh(new THREE.PlaneGeometry(.7,.4),new THREE.MeshBasicMaterial({color:hdr('#cfe0ff',2.2)}));booth.position.set(0,16,DEPTH-.02);booth.rotation.y=Math.PI;scene.add(booth);
+  const beamGeo=new THREE.BufferGeometry();beamGeo.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(15),3));beamGeo.setIndex([0,1,2,0,2,3,0,3,4,0,4,1]);
+  const beamMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+  const beam=new THREE.Mesh(beamGeo,beamMat);beam.frustumCulled=false;scene.add(beam);
+  function fitScreen(aspect){let w=SCREEN_W,h=w/aspect;if(h>SCREEN_H){h=SCREEN_H;w=h*aspect;}screen.scale.set(w,h,1);
+    const p=beamGeo.attributes.position,a=[[PROJ.x,PROJ.y,PROJ.z],[-w/2,SCREEN_CY-h/2,.1],[w/2,SCREEN_CY-h/2,.1],[w/2,SCREEN_CY+h/2,.1],[-w/2,SCREEN_CY+h/2,.1]];a.forEach((v,i)=>p.setXYZ(i,v[0],v[1],v[2]));p.needsUpdate=true;}
+
+  /* ----- 벽등 ----- */
+  const glowT=new THREE.CanvasTexture(cv(128,128,(x)=>{const g=x.createRadialGradient(64,54,2,64,64,64);g.addColorStop(0,'rgba(255,214,200,.9)');g.addColorStop(.35,'rgba(255,150,170,.22)');g.addColorStop(1,'rgba(255,120,150,0)');x.fillStyle=g;x.fillRect(0,0,128,128);}));glowT.colorSpace=THREE.SRGBColorSpace;
+  const sconceMat=new THREE.MeshBasicMaterial({color:0xffffff}),glowMat=new THREE.MeshBasicMaterial({map:glowT,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
+  const sconceGeo=new THREE.BoxGeometry(.1,.46,.2),glowGeo=new THREE.PlaneGeometry(1.7,2.3);
+  for(const sx of[-1,1])for(let z=8.6;z<DEPTH-1;z+=4.1){if(sx<0&&z>DZ0-1.5&&z<DZ1+1.5)continue;const y=floorY(sx*15.5,z)+2.7;
+    const b=new THREE.Mesh(sconceGeo,sconceMat);b.position.set(sx*(W-.06),y,z);scene.add(b);
+    const g=new THREE.Mesh(glowGeo,glowMat);g.position.set(sx*(W-.02),y+.1,z);g.rotation.y=-sx*Math.PI/2;scene.add(g);}
+
+  /* ----- 조명 ----- */
+  const hemi=new THREE.HemisphereLight(0xffeee2,0x1c1618,0);scene.add(hemi);
+  const fills=[7,17,27].map(z=>{const l=new THREE.PointLight(0xffdcc0,0,0,0);l.position.set(0,19,z);scene.add(l);return l;});
+  const foyerL=new THREE.PointLight(0xffe9ee,9,16,1);foyerL.position.set(-19.6,2.9,5.25);scene.add(foyerL);
+  const scrL=new THREE.SpotLight(0xffffff,0,0,1.3,.75,.45);scrL.position.set(0,SCREEN_CY,.6);scrL.target.position.set(0,2.5,24);scene.add(scrL,scrL.target);
+  const scrFill=new THREE.PointLight(0xffffff,0,0,0);scrFill.position.set(0,SCREEN_CY,6);scene.add(scrFill);
+  let house=1,houseTarget=1;
+
+  /* ----- 안내 점과 내 자리 표시 ----- */
+  const iDot=inst(new THREE.CircleGeometry(.085,14).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:hdr('#fff3e2',1.5)}),260);iDot.count=0;
+  const marks=Array.from({length:MAX_PEOPLE},()=>{const m=new THREE.Mesh(new THREE.OctahedronGeometry(.11),new THREE.MeshBasicMaterial({color:hdr('#ffffff',1.6)}));m.visible=false;scene.add(m);return m;});
+
+  /* ----- 후처리: 은은하게 번지는 빛 ----- */
+  let pipeline=null;
+  if(bloomFn){try{pipeline=new THREE.RenderPipeline(renderer);const sp=TSL.pass(scene,camera),col=sp.getTextureNode('output');pipeline.outputNode=col.add(bloomFn(col,.42,.55,.82));}catch(e){console.warn('번짐 효과를 끄고 그려요',e);pipeline=null;}}
+
+  /* ----- 스크린 내용 ----- */
+  const SW=969,SH=700;
+  const SCR={base:'idle',movie:MOVIES[0],t0:performance.now()/1000,user:null,canvas:null,ctx:null,tex:null,dirty:false,avgT:0};
+  const avgC=cv(8,6,()=>{}),avgX=avgC.getContext('2d',{willReadFrequently:true});
+  function newScreenCanvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.generateMipmaps=false;t.minFilter=t.magFilter=THREE.LinearFilter;
+    if(SCR.tex)SCR.tex.dispose();SCR.canvas=c;SCR.ctx=c.getContext('2d');SCR.tex=t;screenMat.map=t;screenMat.needsUpdate=true;}
+  function setBase(base,movie){if(SCR.base!==base||(movie&&SCR.movie!==movie)){SCR.base=base;if(movie)SCR.movie=movie;SCR.t0=performance.now()/1000;}}
+  function drawIdle(x,t){const g=x.createRadialGradient(SW/2,SH*.45,20,SW/2,SH*.45,SW*.75);g.addColorStop(0,'#22222b');g.addColorStop(1,'#060608');x.fillStyle=g;x.fillRect(0,0,SW,SH);
+    x.textAlign='center';x.textBaseline='middle';x.shadowColor=PINK;x.shadowBlur=30+20*Math.sin(t*1.6);x.fillStyle=PINK;x.font=`800 200px ${FONT}`;x.fillText('SJ✦',SW/2,SH*.42);x.shadowBlur=0;
+    x.fillStyle='#fff';x.font=`700 40px ${FONT}`;x.fillText('시네마 IMAX관',SW/2,SH*.66);x.fillStyle='rgba(255,255,255,.7)';x.font=`500 24px ${FONT}`;x.fillText('자리에 앉으면 상영이 시작됩니다',SW/2,SH*.76);}
+  function drawShow(x,t,m){x.textAlign='center';x.textBaseline='middle';x.shadowBlur=0;x.globalCompositeOperation='source-over';
+    if(t<3.6){const n=3-Math.floor(t/1.2),f=(t%1.2)/1.2;x.fillStyle='#d8d2c4';x.fillRect(0,0,SW,SH);x.strokeStyle='#333';x.lineWidth=5;x.beginPath();x.arc(SW/2,SH/2,220,0,7);x.stroke();x.beginPath();x.arc(SW/2,SH/2,180,0,7);x.stroke();
+      x.fillStyle='rgba(0,0,0,.22)';x.beginPath();x.moveTo(SW/2,SH/2);x.arc(SW/2,SH/2,400,-Math.PI/2,-Math.PI/2+f*Math.PI*2);x.fill();x.fillStyle='#222';x.font=`800 260px ${FONT}`;x.fillText(n,SW/2,SH/2+10);return;}
+    if(t<9.5){const a=Math.min(1,(t-3.6)/1.2)*Math.min(1,(9.5-t)/1);const g=x.createLinearGradient(0,0,SW,SH);g.addColorStop(0,m.c[0]);g.addColorStop(.7,m.c[1]);g.addColorStop(1,m.c[2]);x.fillStyle='#000';x.fillRect(0,0,SW,SH);x.globalAlpha=a;x.fillStyle=g;x.fillRect(0,0,SW,SH);
+      x.fillStyle='#fff';x.font=`800 120px ${FONT}`;x.fillText(m.title,SW/2,SH*.45);x.font=`500 34px ${FONT}`;x.fillText(m.tag,SW/2,SH*.63);x.globalAlpha=1;return;}
+    const u=t-9.5,cut=Math.floor(u/7),r=rng(m.id+cut),c0=m.c[cut%3],c1=m.c[(cut+1)%3],dark=cut%3===2;
+    const g=x.createLinearGradient(0,0,SW*(.3+r()),SH);g.addColorStop(0,dark?'#06060a':c0);g.addColorStop(1,c1);x.fillStyle=g;x.fillRect(0,0,SW,SH);
+    x.globalCompositeOperation='lighter';for(let i=0;i<12;i++){const bx=(r()*SW+u*(20+r()*50)*(r()<.5?-1:1))%SW,by=r()*SH+Math.sin(u*.6+i)*40,rad=40+r()*190;const gg=x.createRadialGradient(bx<0?bx+SW:bx,by,0,bx<0?bx+SW:bx,by,rad);gg.addColorStop(0,m.c[2]+'aa');gg.addColorStop(1,m.c[2]+'00');x.fillStyle=gg;x.fillRect(0,0,SW,SH);}
+    x.globalCompositeOperation='source-over';x.fillStyle='rgba(0,0,0,.55)';const hz=SH*(.62+.05*Math.sin(u*.3));x.beginPath();x.moveTo(0,SH);x.lineTo(0,hz);for(let i=0;i<=12;i++)x.lineTo(i*SW/12,hz-((i*37+cut*91)%90)-20*Math.sin(u*.4+i));x.lineTo(SW,SH);x.fill();
+    x.fillStyle='rgba(255,255,255,.75)';x.font=`500 22px ${FONT}`;x.fillText(`〈${m.title}〉 가상 상영 중`,SW/2,SH-34);}
+  function clearUser(){if(!SCR.user)return;const u=SCR.user;SCR.user=null;if(u.video){u.video.pause();u.video.removeAttribute('src');u.video.load();}if(u.url)URL.revokeObjectURL(u.url);}
+  function userUI(){const u=SCR.user,v=u&&u.video;$('#btnSound').disabled=!v;$('#btnSound').textContent=v&&!v.muted?'소리 끄기':'소리 켜기';$('#btnReset').disabled=!u;
+    $('#scrInfo').textContent=u?`${u.name} · ${u.w}×${u.h}${u.sw&&u.sw!==u.w?` → ${u.sw}×${u.sh}로 줄여 ${u.video?'재생':'표시'}`:''}`:'파일을 화면에 끌어다 놓아도 돼요. 처음엔 소리가 꺼져 있어요.';}
+  E.setUserFile=file=>{const url=URL.createObjectURL(file),isV=/^video\//.test(file.type)||/\.(mp4|webm|mov|m4v|ogv)$/i.test(file.name);
+    const apply=(w,h,max,extra)=>{const k=Math.min(1,max/Math.max(w,h)),sw=Math.max(2,Math.round(w*k)),sh=Math.max(2,Math.round(h*k));clearUser();newScreenCanvas(sw,sh);fitScreen(w/h);SCR.user={name:file.name,url,w,h,sw,sh,...extra};SCR.dirty=true;userUI();E.debugUser={w,h,sw,sh,video:!!extra.video};toast(`「${file.name}」을 스크린에 틀었어요`);};
+    if(isV){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='auto';v.src=url;
+      v.addEventListener('loadedmetadata',()=>{apply(v.videoWidth,v.videoHeight,1280,{video:v});v.play().catch(()=>toast('재생이 막혔어요. 화면을 한 번 눌러 주세요'));
+        if(v.requestVideoFrameCallback){const cb=()=>{if(!SCR.user||SCR.user.video!==v)return;SCR.dirty=true;v.requestVideoFrameCallback(cb);};v.requestVideoFrameCallback(cb);}else SCR.user.everyFrame=true;},{once:true});
+      v.addEventListener('error',()=>{URL.revokeObjectURL(url);toast('이 영상은 브라우저가 재생하지 못해요 (mp4·webm을 권해요)');},{once:true});}
+    else{const img=new Image();img.onload=()=>apply(img.naturalWidth,img.naturalHeight,2048,{img});img.onerror=()=>{URL.revokeObjectURL(url);toast('이 이미지는 열 수 없어요');};img.src=url;}};
+  E.toggleSound=()=>{const v=SCR.user&&SCR.user.video;if(!v)return;v.muted=!v.muted;if(!v.muted)v.play().catch(()=>{});userUI();toast(v.muted?'소리를 껐어요':'소리를 켰어요');};
+  E.resetScreen=()=>{clearUser();newScreenCanvas(SW,SH);fitScreen(SCREEN_W/SCREEN_H);SCR.t0=performance.now()/1000;userUI();toast('원래 화면으로 돌렸어요');};
+  function updateScreen(now,dt){const u=SCR.user,x=SCR.ctx;
+    if(u){if(u.video){if((SCR.dirty||u.everyFrame)&&u.video.readyState>=2){x.drawImage(u.video,0,0,u.sw,u.sh);SCR.tex.needsUpdate=true;SCR.dirty=false;}}
+      else if(SCR.dirty){x.drawImage(u.img,0,0,u.sw,u.sh);SCR.tex.needsUpdate=true;SCR.dirty=false;}}
+    else{const t=now-SCR.t0;if(SCR.base==='show')drawShow(x,t,SCR.movie);else drawIdle(x,t);SCR.tex.needsUpdate=true;}
+    SCR.avgT-=dt;if(SCR.avgT<=0){SCR.avgT=.12;avgX.drawImage(SCR.canvas,0,0,8,6);const d=avgX.getImageData(0,0,8,6).data;let r=0,g=0,b=0;for(let i=0;i<d.length;i+=4){r+=Math.pow(d[i]/255,2.2);g+=Math.pow(d[i+1]/255,2.2);b+=Math.pow(d[i+2]/255,2.2);}
+      const n=d.length/4;r/=n;g/=n;b/=n;const area=screen.scale.x*screen.scale.y/(SCREEN_W*SCREEN_H),lum=(.2126*r+.7152*g+.0722*b)*area,mx=Math.max(r,g,b,1e-4);
+      SCR.col=[.35+.65*r/mx,.35+.65*g/mx,.35+.65*b/mx];SCR.lum=lum;}
+    if(SCR.col){const k=Math.min(1,dt*6);scrL.color.lerp(new THREE.Color(...SCR.col),k);scrFill.color.copy(scrL.color);beamMat.color.copy(scrL.color);
+      scrL.intensity+=(SCR.lum*11-scrL.intensity)*k;scrFill.intensity+=(SCR.lum*.3-scrFill.intensity)*k;}
+    beamMat.opacity=(1-house)*(.01+.022*Math.min(1,(SCR.lum||0)*2))*(.93+.07*Math.sin(now*23));}
+  function updateLights(dt){house+=(houseTarget-house)*Math.min(1,dt*1.3);hemi.intensity=.06+1.0*house;fills.forEach(l=>l.intensity=.03+.5*house);
+    sconceMat.color.setRGB(1.0,.82,.78).multiplyScalar(.4+1.2*house);glowMat.opacity=.1+.42*house;topLogo.material.opacity=.22+.78*house;}
+
+  /* ----- 플레이어(Rapier 캐릭터 컨트롤러) ----- */
+  const START={x:-21,y:.83,z:(DZ0+DZ1)/2},HALF=.6,RAD=.2,EYE=.74;
+  const body=world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(START.x,START.y,START.z));
+  const pcol=world.createCollider(RAPIER.ColliderDesc.capsule(HALF,RAD),body);
+  const cc=world.createCharacterController(.02);cc.setUp({x:0,y:1,z:0});cc.enableAutostep(.32,.14,false);cc.enableSnapToGround(.3);cc.setMaxSlopeClimbAngle(50*Math.PI/180);cc.setMinSlopeSlideAngle(60*Math.PI/180);cc.setApplyImpulsesToDynamicBodies(false);
+  const P={x:START.x,y:START.y,z:START.z,vy:0,yaw:-Math.PI/2,pitch:0,camY:START.y+EYE,grounded:false};
+  function teleport(x,y,z){P.x=x;P.y=y;P.z=z;P.vy=0;body.setTranslation({x,y,z},true);body.setNextKinematicTranslation({x,y,z});world.step();P.camY=y+EYE;}
+  function stepPlayer(dt,vx,vz){P.vy=P.grounded?-2:Math.max(-30,P.vy-9.81*dt);
+    cc.computeColliderMovement(pcol,{x:vx*dt,y:P.vy*dt,z:vz*dt});const m=cc.computedMovement();P.grounded=cc.computedGrounded();
+    P.x+=m.x;P.y+=m.y;P.z+=m.z;body.setNextKinematicTranslation({x:P.x,y:P.y,z:P.z});world.timestep=dt;world.step();}
+  world.step();
+  function pathTo(s){const zr=rowZ(s.r)+.31,ax=[-SIDE_X,0,SIDE_X].reduce((a,b)=>Math.abs(b-s.x)<Math.abs(a-s.x)?b:a);
+    const p=[{x:-W-1,z:START.z},{x:-SIDE_X,z:START.z},{x:-SIDE_X,z:8.9}];if(ax!==-SIDE_X)p.push({x:ax,z:8.9});p.push({x:ax,z:zr},{x:s.x,z:zr});return p;}
+  const standPos=s=>({x:s.x,y:s.y+HALF+RAD+.03,z:rowZ(s.r)+.31});
+
+  /* ----- 모드 ----- */
+  const W3={mode:'off',keys:new Set(),auto:null,seated:null,mine:[],near:null,hudKey:''};
+  const pvCam={seat:null,yaw:0,pitch:0,dyaw:0,dpitch:0};
+  function aim(s){const e=seatEye(s);return{e,yaw:Math.atan2(e.x,e.z),pitch:Math.min(.5,Math.atan2(SCREEN_Y0+SCREEN_H*.36-e.y,Math.hypot(e.x,e.z)))};}
+  function frontCrowd(sold,seats){const set=new Set(sold);for(const s of seats)for(const o of SEATS)if(o.r<s.r&&o.r>=s.r-4)set.add(o.id);for(const s of seats)set.delete(s.id);return set;}
+  function hideGuide(){iDot.count=0;marks.forEach(m=>m.visible=false);}
+  E.enterPreview=(s,sold,movie)=>{W3.mode='preview';pvCam.seat=s;const a=aim(s);pvCam.yaw=a.yaw;pvCam.pitch=a.pitch;setOccupancy(frontCrowd(sold,[s]));hideGuide();houseTarget=.1;house=Math.min(house,.3);setBase('show',movie);run(true);};
+  E.enterCompare=(a,b,sold,movie)=>{W3.mode='compare';W3.cmp=[a,b];pvCam.dyaw=0;pvCam.dpitch=0;setOccupancy(frontCrowd(sold,[a,b]));hideGuide();houseTarget=.1;house=Math.min(house,.3);setBase('show',movie);run(true);};
+  E.enterWalk=({sold,seats,movie})=>{W3.mode='walk';W3.seated=null;W3.auto=null;W3.mine=seats;W3.movie=movie;W3.keys.clear();setOccupancy(sold);teleport(START.x,START.y,START.z);P.yaw=-Math.PI/2;P.pitch=0;P.grounded=false;
+    houseTarget=1;house=1;setBase('idle');hideGuide();
+    if(seats.length){const pts=pathTo(seats[0]);let k=0;for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],len=Math.hypot(b.x-a.x,b.z-a.z),n=Math.max(1,Math.round(len/.7));
+        for(let j=0;j<n&&k<260;j++){const x=a.x+(b.x-a.x)*j/n,z=a.z+(b.z-a.z)*j/n;put(iDot,k++,x,floorY(x,z)+.02,z);}}
+      iDot.count=k;iDot.instanceMatrix.needsUpdate=true;seats.forEach((s,i)=>{if(marks[i]){marks[i].visible=true;marks[i].position.set(s.x,s.y+1.75,s.z);}});}
+    W3.hudKey='';run(true);};
+  E.pause=()=>{W3.mode='off';W3.keys.clear();run(false);};
+  E.toggleAuto=()=>{if(W3.mode!=='walk'||W3.seated||!W3.mine.length)return;if(W3.auto){W3.auto=null;return;}
+    const s=W3.mine[0],pts=pathTo(s);let i=0,best=1e9;pts.forEach((p,k)=>{const d=Math.hypot(p.x-P.x,p.z-P.z);if(d<best-.01){best=d;i=k;}});
+    // 가까운 지점부터 시작하되, 이미 객석 안이면 그 지점으로 곧장 가지 못할 수 있어 입구 쪽 점부터 차례로 간다
+    if(P.z<9.4||Math.abs(P.x)>W)i=Math.min(i,P.x<-W?0:(Math.abs(P.x+SIDE_X)<1.2?2:Math.min(i,3)));W3.auto={pts,i,seat:s,stuck:0};};
+  function nearSeat(){const feet=P.y-HALF-RAD,r=Math.floor((P.z-Z0)/PITCH);if(r<0||r>15||P.z>rowZ(r)+.8||Math.abs(feet-H[r])>.3)return null;
+    let best=null,bd=.75;for(const s of SEATS){if(s.r!==r)continue;const d=Math.abs(s.x-P.x);if(d<bd){bd=d;best=s;}}return best;}
+  E.trySit=()=>{if(W3.mode!=='walk'||W3.seated)return false;const s=W3.near;if(!s)return false;if(E.occ.has(s.id)){toast('이미 관객이 앉아 있는 자리예요');return false;}sit(s);return true;};
+  function sit(s){W3.seated=s;W3.auto=null;W3.keys.clear();const a=aim(s);P.yaw=a.yaw;P.pitch=a.pitch;houseTarget=.02;setBase('show',W3.movie);iDot.count=0;}
+  E.stand=()=>{const s=W3.seated;if(!s)return;W3.seated=null;const p=standPos(s);teleport(p.x,p.y,p.z);P.grounded=false;houseTarget=1;setBase('idle');};
+  function walkHUD(){const s=W3.seated,near=W3.near,mine=W3.mine,isMine=x=>x&&mine.some(m=>m.id===x.id);let key,msg,btn='';
+    if(s){key='s'+s.id;msg=`${s.label}에 앉았어요${isMine(s)?' (내 자리)':''}. 조명이 어두워지고 상영이 시작돼요. 드래그로 둘러보세요.`;btn='<button class="hb pk" data-act="stand">일어나기</button>';}
+    else if(W3.auto){key='auto';msg='내 자리까지 자동으로 걸어가는 중이에요…';btn='<button class="hb" data-act="auto">자동 걷기 멈추기</button>';}
+    else{const occ=near&&E.occ.has(near.id);key='w'+(near?near.id:'-')+occ;
+      msg=near?(occ?`${near.label}에는 관객이 앉아 있어서 앉을 수 없어요`:`<kbd>E</kbd> ${near.label}${isMine(near)?' (내 자리)':''}에 앉기`):`<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 걷기 · <kbd>Shift</kbd> 달리기 · 드래그로 둘러보기${mine.length?' · 바닥의 안내 점을 따라가세요':' · 빈자리 앞에서 <kbd>E</kbd>'}`;
+      if(near&&!occ)btn+='<button class="hb pk" data-act="sit">앉기</button>';if(mine.length)btn+='<button class="hb" data-act="auto">자동 걷기</button>';}
+    btn+='<button class="hb" data-act="exit">나가기</button>';if(key!==W3.hudKey){W3.hudKey=key;setWalkHUD(msg,btn);}}
+  function updateWalk(dt){
+    if(!W3.seated){let vx=0,vz=0;const K=W3.keys;
+      if(W3.auto&&(K.has('KeyW')||K.has('KeyA')||K.has('KeyS')||K.has('KeyD')))W3.auto=null;
+      if(W3.auto){const a=W3.auto,wp=a.pts[a.i],dx=wp.x-P.x,dz=wp.z-P.z,d=Math.hypot(dx,dz);
+        if(d<.14){a.i++;if(a.i>=a.pts.length){sit(a.seat);return;}}
+        else{const sp=Math.min(3.4,d/dt);vx=dx/d*sp;vz=dz/d*sp;let ty=Math.atan2(-dx,-dz),df=ty-P.yaw;df=Math.atan2(Math.sin(df),Math.cos(df));P.yaw+=df*Math.min(1,dt*4);P.pitch+=(0-P.pitch)*Math.min(1,dt*2);}}
+      else{const f=(K.has('KeyW')||K.has('ArrowUp')?1:0)-(K.has('KeyS')||K.has('ArrowDown')?1:0),r=(K.has('KeyD')||K.has('ArrowRight')?1:0)-(K.has('KeyA')||K.has('ArrowLeft')?1:0);
+        if(f||r){const sp=(K.has('ShiftLeft')||K.has('ShiftRight')?5.6:2.7)/Math.hypot(f,r),s=Math.sin(P.yaw),c=Math.cos(P.yaw);vx=(-s*f+c*r)*sp;vz=(-c*f-s*r)*sp;}}
+      stepPlayer(dt,vx,vz);W3.near=nearSeat();P.camY+=(P.y+EYE-P.camY)*Math.min(1,dt*11);camera.position.set(P.x,P.camY,P.z);}
+    else{const e=seatEye(W3.seated);camera.position.set(e.x,e.y,e.z);}
+    camera.rotation.set(P.pitch,P.yaw,0);marks.forEach((m,i)=>{if(m.visible){m.rotation.y+=dt*1.5;m.position.y=W3.mine[i].y+1.75+Math.sin(performance.now()/500+i)*.05;}});walkHUD();}
+
+  /* ----- 입력 ----- */
+  addEventListener('keydown',e=>{if(W3.mode==='off')return;if(e.code==='Escape'&&(W3.mode==='preview'||W3.mode==='compare'))return backToMap();if(W3.mode!=='walk')return;
+    if(e.code==='KeyE'&&!e.repeat){if(!W3.seated)E.trySit();return;}W3.keys.add(e.code);if(e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault();});
+  addEventListener('keyup',e=>W3.keys.delete(e.code));addEventListener('blur',()=>W3.keys.clear());
+  let drag=null;
+  function onDown(e){drag={x:e.clientX,y:e.clientY,id:e.pointerId};try{e.currentTarget.setPointerCapture(e.pointerId);}catch(_){}}
+  function onMove(e){if(!drag||e.pointerId!==drag.id)return;const dx=(e.clientX-drag.x)*.0036,dy=(e.clientY-drag.y)*.0036;drag.x=e.clientX;drag.y=e.clientY;const cl=v=>Math.max(-1.35,Math.min(1.35,v));
+    if(W3.mode==='walk'){P.yaw+=dx;P.pitch=cl(P.pitch+dy);if(W3.auto&&Math.abs(dx)>.05)W3.auto=null;}else if(W3.mode==='preview'){pvCam.yaw+=dx;pvCam.pitch=cl(pvCam.pitch+dy);}else if(W3.mode==='compare'){pvCam.dyaw+=dx;pvCam.dpitch=Math.max(-1,Math.min(1,pvCam.dpitch+dy));}}
+  const onUp=e=>{if(drag&&e.pointerId===drag.id)drag=null;};
+  canvas.addEventListener('pointerdown',onDown);canvas.addEventListener('pointermove',onMove);canvas.addEventListener('pointerup',onUp);canvas.addEventListener('pointercancel',onUp);
+  for(const b of document.querySelectorAll('#pad button')){const k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();W3.keys.add(k);});for(const ev of['pointerup','pointerleave','pointercancel'])b.addEventListener(ev,()=>W3.keys.delete(k));}
+
+  /* ----- 그리기 ----- */
+  let vw=0,vh=0;
+  function resize(){const w=innerWidth,h=innerHeight;if(w===vw&&h===vh)return;vw=w;vh=h;renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();cmpCams.forEach(c=>{c.aspect=(w/2)/h;c.updateProjectionMatrix();});}
+  addEventListener('resize',()=>{if(W3.mode!=='off')resize();});
+  let last=0,running=false;E.frames=0;
+  function frame(){const now=performance.now()/1000,dt=Math.min(.05,Math.max(.001,now-last));last=now;resize();
+    updateLights(dt);updateScreen(now,dt);
+    if(W3.mode==='walk')updateWalk(dt);
+    else if(W3.mode==='preview'){const e=seatEye(pvCam.seat);camera.position.set(e.x,e.y,e.z);camera.rotation.set(pvCam.pitch,pvCam.yaw,0);}
+    if(W3.mode==='compare'){const half=Math.floor(vw/2);renderer.autoClear=false;renderer.setScissorTest(true);
+      W3.cmp.forEach((s,k)=>{const a=aim(s),c=cmpCams[k];c.position.set(a.e.x,a.e.y,a.e.z);c.rotation.set(Math.max(-1.35,Math.min(1.35,a.pitch+pvCam.dpitch)),a.yaw+pvCam.dyaw,0);
+        renderer.setViewport(k*half,0,half,vh);renderer.setScissor(k*half,0,half,vh);renderer.clear();renderer.render(scene,c);});
+      renderer.setScissorTest(false);renderer.setViewport(0,0,vw,vh);renderer.autoClear=true;}
+    else if(pipeline)pipeline.render();else renderer.render(scene,camera);
+    E.frames++;}
+  function run(on){if(on){vw=0;last=performance.now()/1000;if(!running){running=true;renderer.setAnimationLoop(frame);}}else if(running){running=false;renderer.setAnimationLoop(null);}}
+
+  newScreenCanvas(SW,SH);fitScreen(SCREEN_W/SCREEN_H);userUI();
+  if(pendingFile){E.setUserFile(pendingFile);pendingFile=null;}
+
+  /* ----- 검증용 도구(콘솔에서 __sj 로 부른다) ----- */
+  E.sim={P,W3,SCR,teleport,lights:{hemi,fills,scrL,scrFill},get house(){return house;},
+    walkTo(seat,speed=3.4,max=9000){teleport(START.x,START.y,START.z);P.grounded=false;const pts=pathTo(seat),dt=1/60;let i=0;
+      for(let n=0;n<max;n++){const wp=pts[i],dx=wp.x-P.x,dz=wp.z-P.z,d=Math.hypot(dx,dz);
+        if(d<.14){if(++i>=pts.length){const feet=P.y-HALF-RAD;return{ok:Math.abs(feet-seat.y)<.12,seat:seat.short,steps:n,feet:+feet.toFixed(2),want:seat.y};}continue;}
+        const sp=Math.min(speed,d/dt);stepPlayer(dt,dx/d*sp,dz/d*sp);}
+      return{ok:false,seat:seat.short,wp:i,at:[+P.x.toFixed(2),+(P.y-HALF-RAD).toFixed(2),+P.z.toFixed(2)]};},
+    reachAll(speed){const out=[];for(let r=0;r<16;r++){const row=SEATS.filter(s=>s.r===r),h=row.length/2;for(const s of[row[0],row[h-1],row[h],row[row.length-1]])out.push(this.walkTo(s,speed));}
+      return{total:out.length,ok:out.filter(o=>o.ok).length,fail:out.filter(o=>!o.ok)};}};
+  return E;
+}
+
+/* ---------- 시작 ---------- */
+window.__sj={S,E,SEATS,SHOWS,seatStats,floorY,init3D,UI};
+render();
+// 자체 점검: 주소 끝에 #selftest 를 붙이면 3D를 올리고 통로 걷기 시험 결과를 <html data-selftest>에 적는다
+if(location.hash==='#selftest')init3D().then(E=>{const r=E.sim.reachAll(5.6);document.documentElement.dataset.selftest=`${E.backend} reach ${r.ok}/${r.total}`;}).catch(e=>{document.documentElement.dataset.selftest='FAIL '+(e.message||e);});
+</script>
+</body>
+</html>
